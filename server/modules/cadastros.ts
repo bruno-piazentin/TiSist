@@ -156,6 +156,23 @@ function colunas(e: Entidade, dados: Record<string, unknown>) {
 }
 
 export function rotasCadastros(r: Router) {
+  // Endereço pelo CEP (ViaCEP), consultado pelo servidor: funciona mesmo com a internet das lojas filtrada
+  r.get('/api/cep/:cep', async ({ usuario, params }) => {
+    exigir(usuario);
+    const cep = String(params.cep).replace(/\D/g, '');
+    if (cep.length !== 8) throw new HttpError(422, 'CEP deve ter 8 dígitos');
+    let j: any;
+    try {
+      const resp = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: AbortSignal.timeout(6_000), redirect: 'error' });
+      if (!resp.ok) throw new Error(String(resp.status));
+      j = await resp.json();
+    } catch {
+      throw new HttpError(503, 'Serviço de CEP indisponível no momento. Preencha o endereço à mão.');
+    }
+    if (j?.erro) throw new HttpError(404, 'CEP não encontrado');
+    return { cep, logradouro: j.logradouro || '', complemento: j.complemento || '', bairro: j.bairro || '', cidade: j.localidade || '', uf: j.uf || '' };
+  });
+
   r.get('/api/cadastros/:entidade', async ({ usuario, params }) => {
     const u = exigir(usuario);
     const e = entidade(params.entidade);

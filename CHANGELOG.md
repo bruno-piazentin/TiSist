@@ -8,6 +8,11 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.5.6 (04/12/2026)
+
+- **Cadastro de fornecedores**: máscara de CNPJ (00.000.000/0000-00) e de telefone ((00) 00000-0000 ou (00) 0000-0000) no telefone principal, da assistência e do vendedor.
+- **Endereço pelo CEP**: ao completar o CEP, o sistema preenche logradouro, bairro, cidade e UF (consulta ViaCEP feita pelo servidor; o número fica com o usuário). Sem internet no servidor, avisa e o endereço é preenchido à mão.
+
 ## 1.5.5 (04/12/2026)
 
 - **Gestor de TI lança custo** (e estorna) pelo botão "Lançar custo" no chamado e na tela Custos. Antes só o perfil Compras lançava. O dashboard soma os custos lançados (realizado), não o orçamento aprovado. Fechar competência continua só com Compras.

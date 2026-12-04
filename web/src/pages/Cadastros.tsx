@@ -15,7 +15,26 @@ interface Def {
   rel?: boolean;                        // também entra no relatório em lista (PDF), além das colunas da tabela
   rt?: string;                          // rótulo completo para relatórios/CSV quando o nome se repete entre seções
   json?: string;                        // campo guardado dentro de uma coluna JSON (ex.: endereço da loja)
+  mascara?: 'cnpj' | 'tel' | 'cep';     // formata enquanto digita; CEP completo busca o endereço
 }
+
+/** Máscaras aplicadas enquanto o usuário digita (o servidor guarda CNPJ e CEP só com dígitos). */
+const MASCARA: Record<NonNullable<Def['mascara']>, (v: string) => string> = {
+  cnpj: v => {
+    const d = v.replace(/\D/g, '').slice(0, 14);
+    return d.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+            .replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2');
+  },
+  // (00) 00000-0000 para celular; (00) 0000-0000 para fixo (10 dígitos)
+  tel: v => {
+    const d = v.replace(/\D/g, '').slice(0, 11);
+    if (!d) return '';
+    if (d.length <= 2) return `(${d}`;
+    const meio = d.length === 11 ? 5 : 4;
+    return `(${d.slice(0, 2)}) ${d.slice(2, 2 + meio)}${d.length > 2 + meio ? '-' + d.slice(2 + meio) : ''}`;
+  },
+  cep: v => { const d = v.replace(/\D/g, '').slice(0, 8); return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d; },
+};
 
 /** Chave do campo no formulário e leitura do valor (direto ou dentro da coluna JSON). */
 const chave = (d: Def) => (d.json ? d.json + '.' + d.c : d.c);
@@ -54,15 +73,15 @@ const ENT: Record<string, { titulo: string; perm: string; campos: Def[] }> = {
   ] },
   fornecedores: { titulo: 'Fornecedores', perm: 'fornecedor.gerir', campos: [
     { c: 'razao_social', r: 'Razão social', obr: true, tabela: true, secao: 'Identificação' }, { c: 'nome_fantasia', r: 'Nome fantasia', tabela: true },
-    { c: 'cnpj', r: 'CNPJ', obr: true, tabela: true },
-    { c: 'telefone', r: 'Telefone', input: 'tel', tabela: true }, { c: 'email', r: 'E-mail', input: 'email', rel: true },
+    { c: 'cnpj', r: 'CNPJ', obr: true, tabela: true, mascara: 'cnpj', dica: '00.000.000/0000-00' },
+    { c: 'telefone', r: 'Telefone', input: 'tel', tabela: true, mascara: 'tel', dica: '(00) 00000-0000' }, { c: 'email', r: 'E-mail', input: 'email', rel: true },
     { c: 'tipos', r: 'Tipos', tipo: 'multi', opcoes: ['ASSISTENCIA', 'PECAS', 'FABRICANTE', 'TRANSPORTADORA'], obr: true, tabela: true },
-    { c: 'cep', r: 'CEP', dica: '00000-000', max: 9, secao: 'Endereço' }, { c: 'logradouro', r: 'Logradouro' }, { c: 'numero', r: 'Número' },
+    { c: 'cep', r: 'CEP', dica: '00000-000 (preenche o endereço)', max: 9, secao: 'Endereço', mascara: 'cep' }, { c: 'logradouro', r: 'Logradouro' }, { c: 'numero', r: 'Número' },
     { c: 'complemento', r: 'Complemento' }, { c: 'bairro', r: 'Bairro' }, { c: 'cidade', r: 'Cidade', tabela: true }, { c: 'uf', r: 'UF', dica: 'PA', max: 2, tabela: true },
     { c: 'assistencia_nome', r: 'Nome', rt: 'Assistência – contato', rel: true, secao: 'Contato da assistência técnica' },
-    { c: 'assistencia_telefone', r: 'Telefone', rt: 'Assistência – telefone', rel: true, input: 'tel' }, { c: 'assistencia_email', r: 'E-mail', rt: 'Assistência – e-mail', input: 'email' },
+    { c: 'assistencia_telefone', r: 'Telefone', rt: 'Assistência – telefone', rel: true, input: 'tel', mascara: 'tel', dica: '(00) 00000-0000' }, { c: 'assistencia_email', r: 'E-mail', rt: 'Assistência – e-mail', input: 'email' },
     { c: 'vendedor_nome', r: 'Nome', rt: 'Vendedor', rel: true, secao: 'Contato do vendedor' },
-    { c: 'vendedor_telefone', r: 'Telefone', rt: 'Vendedor – telefone', rel: true, input: 'tel' }, { c: 'vendedor_email', r: 'E-mail', rt: 'Vendedor – e-mail', input: 'email' },
+    { c: 'vendedor_telefone', r: 'Telefone', rt: 'Vendedor – telefone', rel: true, input: 'tel', mascara: 'tel', dica: '(00) 00000-0000' }, { c: 'vendedor_email', r: 'E-mail', rt: 'Vendedor – e-mail', input: 'email' },
     { c: 'marcas_representadas', r: 'Marcas que representa', rt: 'Marcas', rel: true, tipo: 'refmulti', ref: 'marcas', rotuloRef: x => x.nome, secao: 'Marcas representadas' },
     { c: 'sla_orcamento_dias', r: 'SLA orçamento (dias)', tipo: 'numero', tabela: true, secao: 'Prazos e homologação' }, { c: 'sla_reparo_dias', r: 'SLA reparo (dias)', tipo: 'numero', tabela: true },
     { c: 'garantia_servico_dias', r: 'Garantia do serviço (dias)', tipo: 'numero' }, { c: 'homologado', r: 'Homologado', tipo: 'bool', tabela: true }, { c: 'suspenso_motivo', r: 'Motivo de suspensão' },
@@ -174,9 +193,32 @@ function FormCadastro({ entidade, titulo, def, registro, somenteLeitura, onFecha
     relatorioFicha(String(nome), `Ficha de ${titulo.toLowerCase()} · ${usuario.nome}`, secoes);
   };
   const marcasDoFabricante = entidade === 'fabricantes' && registro.id ? ref.marcaFabricante.filter((m: any) => m.fabricante_id === registro.id).map((m: any) => m.marca_id) : [];
-  const [v, setV] = useState<any>(() => Object.fromEntries(def.map(d => [chave(d), entidade === 'fabricantes' && d.c === 'marcas' ? marcasDoFabricante : (d.c === 'cnpj' && ler(d, registro) ? cnpjFmt(ler(d, registro)) : ler(d, registro)) ?? (d.tipo === 'bool' ? (d.c === 'ativo' || d.c === 'ativo_catalogo') : d.tipo === 'multi' || d.tipo === 'refmulti' ? [] : '')])));
+  const [v, setV] = useState<any>(() => Object.fromEntries(def.map(d => [chave(d), entidade === 'fabricantes' && d.c === 'marcas' ? marcasDoFabricante : (d.mascara && ler(d, registro) ? MASCARA[d.mascara](String(ler(d, registro))) : d.c === 'cnpj' && ler(d, registro) ? cnpjFmt(ler(d, registro)) : ler(d, registro)) ?? (d.tipo === 'bool' ? (d.c === 'ativo' || d.c === 'ativo_catalogo') : d.tipo === 'multi' || d.tipo === 'refmulti' ? [] : '')])));
   const acao = useAcao();
   const set = (c: string, x: any) => setV((s: any) => ({ ...s, [c]: x }));
+  // CEP completo: busca o endereço e preenche logradouro, bairro, cidade e UF (número fica com o usuário)
+  const [cepMsg, setCepMsg] = useState('');
+  const buscarCep = async (d: Def, cep: string) => {
+    setCepMsg('Buscando endereço…');
+    try {
+      const e = await api('GET', '/api/cep/' + cep);
+      const campo = (c: string) => def.find(x => x.c === c && x.json === d.json);
+      setV((s: any) => {
+        const n = { ...s };
+        for (const c of ['logradouro', 'bairro', 'cidade', 'uf']) { const x = campo(c); if (x && e[c]) n[chave(x)] = e[c]; }
+        const comp = campo('complemento'); if (comp && e.complemento && !s[chave(comp)]) n[chave(comp)] = e.complemento;
+        return n;
+      });
+      setCepMsg(e.logradouro ? 'Endereço preenchido pelo CEP. Informe o número.' : 'CEP geral da cidade: informe logradouro e bairro.');
+    } catch (err: any) { setCepMsg(err.message || 'Não foi possível buscar o CEP'); }
+  };
+  const alterar = (d: Def, k: string, valor: string) => {
+    if (d.c === 'uf') return set(k, valor.toUpperCase());
+    if (!d.mascara) return set(k, valor);
+    const m = MASCARA[d.mascara](valor);
+    set(k, m);
+    if (d.mascara === 'cep') { const dig = m.replace(/\D/g, ''); if (dig.length === 8 && dig !== String(v[k] ?? '').replace(/\D/g, '')) buscarCep(d, dig); else if (dig.length < 8) setCepMsg(''); }
+  };
   const salvar = async () => {
     const corpo: any = {};
     for (const d of def) {
@@ -234,7 +276,8 @@ function FormCadastro({ entidade, titulo, def, registro, somenteLeitura, onFecha
                   ))}
                 </div>)
               : <input type={d.tipo === 'numero' ? 'number' : d.input || 'text'} step="any" value={v[k] ?? ''} placeholder={d.dica} maxLength={d.max}
-                  onChange={e => set(k, d.c === 'uf' ? e.target.value.toUpperCase() : e.target.value)} />}
+                  inputMode={d.mascara ? 'numeric' : undefined} onChange={e => alterar(d, k, e.target.value)} />}
+            {d.mascara === 'cep' && cepMsg && <div className="muted small" role="status">{cepMsg}</div>}
           </Campo>
         </Fragment>); })}
       </fieldset>
