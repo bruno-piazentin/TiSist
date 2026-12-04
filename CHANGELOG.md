@@ -8,6 +8,12 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.5.3 (04/12/2026)
+
+- **Categoria da falha na abertura do chamado**: a lista não fica mais só com "Outros". Se o grupo do equipamento não tem categorias próprias, aparecem todas as categorias ativas; categorias inativas deixam de aparecer.
+- **Novas categorias** para Informática (Não liga, Lentidão/travamento, Monitor/vídeo, Teclado/mouse, Disco/SSD, Sistema operacional, Sem rede/internet) e Vídeo e segurança (Câmera sem imagem, Falha de gravação, HD do gravador, Cabo/conector/fonte, Acesso remoto).
+- Banco: script `db/17_categorias_inf_vid.sql` (aplicado automaticamente pelo `sisti atualizar`).
+
 ## 1.5.2 (26/11/2026)
 
 - **Cor do equipamento deixa de ser obrigatória** no cadastro e na edição. Sem cor, a ficha mostra "—".

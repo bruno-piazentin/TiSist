@@ -389,7 +389,13 @@ function AbrirChamado({ e, onFechar, onOk }: { e: any; onFechar: () => void; onO
                                     movimentacao: 'MANTER', destinatario: '', documento: '', motivo_mov: '' });
   const acao = useAcao();
   const [resultado, setResultado] = useState<any>(null);
-  const categorias = useMemo(() => ref.categorias.filter((c: any) => !c.grupo_id || c.grupo_id === e.grupo_id || c.codigo === 'GEN-OUTROS'), [ref, e]);
+  // Categorias ativas do grupo do equipamento (+ genéricas). Se o grupo não tem nenhuma categoria própria,
+  // mostra todas as ativas, para não deixar a loja só com "Outros".
+  const categorias = useMemo(() => {
+    const ativas = ref.categorias.filter((c: any) => c.ativo !== false);
+    const doGrupo = ativas.filter((c: any) => c.grupo_id === e.grupo_id && c.codigo !== 'GEN-OUTROS');
+    return doGrupo.length ? ativas.filter((c: any) => !c.grupo_id || c.grupo_id === e.grupo_id || c.codigo === 'GEN-OUTROS') : ativas;
+  }, [ref, e]);
   // Movimentação na abertura: vale para qualquer tipo de chamado, se a matriz permitir status -> Trânsito
   // (corretiva com equipamento ativo passa antes para Aguardando orçamento)
   const statusEfetivo = v.tipo === 'CORRETIVA' && !v.resolvido_remoto && e.status === 'ATIVO' ? 'AGUARDANDO_ORCAMENTO' : e.status;
