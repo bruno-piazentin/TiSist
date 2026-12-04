@@ -10,6 +10,7 @@ import { Chamados, ChamadoDetalhe } from './pages/Chamados';
 import { Aprovacoes } from './pages/Aprovacoes';
 import { Pdvs } from './pages/Pdvs';
 import { Custos } from './pages/Custos';
+import { Despesas } from './pages/Despesas';
 import { Cadastros, Usuarios, Parametros } from './pages/Cadastros';
 import { Fila } from './pages/Fila';
 import { Agenda } from './pages/Agenda';
@@ -62,6 +63,7 @@ function rota(caminho: string) {
     case 'pdvs': return <Pdvs />;
     case 'aprovacoes': return <Aprovacoes />;
     case 'custos': return <Custos />;
+    case 'despesas': return <Despesas />;
     case 'cadastros': return <Cadastros entidade={partes[1] || 'lojas'} key={partes[1]} />;
     case 'usuarios': return <Usuarios />;
     case 'parametros': return <Parametros />;
@@ -107,6 +109,7 @@ function MenuUsuario({ usuario, online, filaQtd, onSair }: { usuario: Usuario; o
             {(pode('orcamento.aprovar') || pode('baixa.aprovar')) && <button role="menuitem" onClick={() => ir('/aprovacoes')}><Ic.aprovacoes tamanho={18} />Aprovações</button>}
             <button role="menuitem" onClick={() => ir('/pdvs')}><Ic.pdv tamanho={18} />PDVs</button>
             <button role="menuitem" onClick={() => ir('/custos')}><Ic.custos tamanho={18} />Custos</button>
+            <button role="menuitem" onClick={() => ir('/despesas')}><Ic.custos tamanho={18} />Despesas por período</button>
             <button role="menuitem" onClick={() => ir('/fila')}><Ic.fila tamanho={18} />Fila offline</button>
             <button role="menuitem" onClick={() => ir('/cadastros/lojas')}><Ic.cadastros tamanho={18} />Cadastros base</button>
             {pode('usuario.gerir') && <button role="menuitem" onClick={() => ir('/usuarios')}><Ic.usuarios tamanho={18} />Usuários</button>}
@@ -214,6 +217,7 @@ function Shell({ usuario, onSair }: { usuario: Usuario; onSair: () => void }) {
             {item('/chamados', 'Chamados', Ic.chamados)}
             {item('/aprovacoes', 'Aprovações', Ic.aprovacoes, aprovacoes)}
             {item('/custos', 'Custos', Ic.custos)}
+            {item('/despesas', 'Despesas por período', Ic.custos)}
             {item('/fila', 'Fila offline', Ic.fila, filaTotal)}
             <div className="nav-sec"><span>Cadastros</span></div>
             {item('/cadastros/lojas', 'Cadastros base', Ic.cadastros, 0, '/cadastros')}

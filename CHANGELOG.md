@@ -8,6 +8,14 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.6.0 (04/12/2026)
+
+- **Relatório "Despesas por período"** (menu Operação): lista todas as despesas entre duas datas — manutenção lançada (peça, mão de obra, frete, deslocamento, outros), manutenção aprovada ainda sem custo lançado (valor orçado) e compra de equipamentos (data e valor de aquisição).
+  - Filtros: loja, origem, tipo de despesa, fornecedor e departamento. Atalhos: este mês, mês anterior, este ano.
+  - Ordenação por data ou por valor (crescente ou decrescente).
+  - Totais por origem, por tipo e por loja; clique na linha abre o chamado ou o equipamento.
+  - Relatório em PDF e CSV com os filtros e a ordem aplicados.
+
 ## 1.5.7 (04/12/2026)
 
 - **Cadastro de lojas**: as mesmas máscaras de CNPJ e telefone e o preenchimento do endereço pelo CEP do cadastro de fornecedores.
