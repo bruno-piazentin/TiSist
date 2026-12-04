@@ -1,6 +1,6 @@
 {
   "name": "sisti",
-  "version": "1.5.6",
+  "version": "1.5.7",
   "private": true,
   "description": "SisTI - Controle de manutenção de equipamentos e serviços de TI para rede de supermercados",
   "scripts": {

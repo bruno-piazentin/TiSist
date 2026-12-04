@@ -43,14 +43,14 @@ const ler = (d: Def, l: any) => (d.json ? l?.[d.json]?.[d.c] : l?.[d.c]);
 const ENT: Record<string, { titulo: string; perm: string; campos: Def[] }> = {
   lojas: { titulo: 'Unidades (lojas)', perm: 'cadastro.gerir', campos: [
     { c: 'codigo', r: 'Código', obr: true, tabela: true }, { c: 'nome_fantasia', r: 'Nome fantasia', obr: true, tabela: true }, { c: 'razao_social', r: 'Razão social', obr: true },
-    { c: 'cnpj', r: 'CNPJ', obr: true, tabela: true }, { c: 'tipo', r: 'Tipo', tipo: 'lista', opcoes: ['SUPERMERCADO', 'HIPERMERCADO', 'ATACAREJO', 'CONVENIENCIA', 'CD', 'ESCRITORIO'], obr: true, tabela: true },
+    { c: 'cnpj', r: 'CNPJ', obr: true, tabela: true, mascara: 'cnpj', dica: '00.000.000/0000-00' }, { c: 'tipo', r: 'Tipo', tipo: 'lista', opcoes: ['SUPERMERCADO', 'HIPERMERCADO', 'ATACAREJO', 'CONVENIENCIA', 'CD', 'ESCRITORIO'], obr: true, tabela: true },
     { c: 'area_m2', r: 'Área (m²)', tipo: 'numero', tabela: true }, { c: 'qtd_checkouts', r: 'Checkouts', tipo: 'numero', tabela: true },
     { c: 'situacao', r: 'Situação', tipo: 'lista', opcoes: ['ATIVA', 'EM_IMPLANTACAO', 'FECHADA'], tabela: true }, { c: 'critica', r: 'Loja crítica', tipo: 'bool', tabela: true }, { c: 'erp_id', r: 'Código no ERP' },
     { c: 'nome_reduzido', r: 'Nome reduzido', json: 'endereco' }, { c: 'inscricao_estadual', r: 'Inscrição estadual', json: 'endereco' },
-    { c: 'cep', r: 'CEP', dica: '00000-000', max: 9, json: 'endereco', secao: 'Endereço e contato' }, { c: 'logradouro', r: 'Logradouro', json: 'endereco', rel: true },
+    { c: 'cep', r: 'CEP', dica: '00000-000 (preenche o endereço)', max: 9, json: 'endereco', secao: 'Endereço e contato', mascara: 'cep' }, { c: 'logradouro', r: 'Logradouro', json: 'endereco', rel: true },
     { c: 'numero', r: 'Número', json: 'endereco' }, { c: 'complemento', r: 'Complemento', json: 'endereco' },
     { c: 'bairro', r: 'Bairro', json: 'endereco', tabela: true }, { c: 'cidade', r: 'Cidade', json: 'endereco', rel: true }, { c: 'uf', r: 'UF', dica: 'PR', max: 2, json: 'endereco' },
-    { c: 'telefone', r: 'Telefone', input: 'tel', json: 'endereco', tabela: true },
+    { c: 'telefone', r: 'Telefone', input: 'tel', json: 'endereco', tabela: true, mascara: 'tel', dica: '(00) 00000-0000' },
   ] },
   departamentos: { titulo: 'Departamentos', perm: 'cadastro.gerir', campos: [
     { c: 'codigo', r: 'Código', obr: true, tabela: true }, { c: 'nome', r: 'Nome', obr: true, tabela: true }, { c: 'centro_custo', r: 'Centro de custo', obr: true, tabela: true },

@@ -8,6 +8,10 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.5.7 (04/12/2026)
+
+- **Cadastro de lojas**: as mesmas máscaras de CNPJ e telefone e o preenchimento do endereço pelo CEP do cadastro de fornecedores.
+
 ## 1.5.6 (04/12/2026)
 
 - **Cadastro de fornecedores**: máscara de CNPJ (00.000.000/0000-00) e de telefone ((00) 00000-0000 ou (00) 0000-0000) no telefone principal, da assistência e do vendedor.
