@@ -15,7 +15,7 @@ psql "$ADMIN" -v ON_ERROR_STOP=1 -qc "CREATE DATABASE $BASE"
 trap 'psql "$ADMIN" -qc "DROP DATABASE IF EXISTS $BASE" >/dev/null 2>&1 || true' EXIT
 
 # O roteiro cria os próprios dados de teste: precisa só da estrutura e das regras
-for f in 01_schema.sql 02_regras.sql; do
+for f in 01_schema.sql 02_regras.sql 18_gestor_aprova_proprio.sql; do
   psql "$URL" -v ON_ERROR_STOP=1 -1 -q -f "$f"
 done
 

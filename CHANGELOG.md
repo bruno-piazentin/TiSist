@@ -8,6 +8,12 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.5.4 (04/12/2026)
+
+- **Editar orçamento**: botão "Editar" nos orçamentos do chamado (Recebido, Em análise ou Aprovado sem custo lançado). Gera uma nova versão; a anterior fica guardada como substituída. Fornecedor não muda. Orçamento já aprovado volta para aprovação.
+- **Gestor de TI aprova orçamento que ele mesmo registrou.** Para os demais perfis continua valendo a segregação de funções (quem registra não aprova). A alçada continua valendo para todos.
+- Banco: script `db/18_gestor_aprova_proprio.sql` (aplicado automaticamente pelo `sisti atualizar`).
+
 ## 1.5.3 (04/12/2026)
 
 - **Categoria da falha na abertura do chamado**: a lista não fica mais só com "Outros". Se o grupo do equipamento não tem categorias próprias, aparecem todas as categorias ativas; categorias inativas deixam de aparecer.

@@ -48,6 +48,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
   const r = useCarregar(() => api('GET', '/api/chamados/' + id), [id]);
   const [modal, setModal] = useState<'' | 'diag' | 'orc' | 'encerrar' | 'cancelar' | 'custo'>('');
   const [decidir, setDecidir] = useState<string | null>(null);
+  const [editarOrc, setEditarOrc] = useState<string | null>(null);
   return (
     <Carregando {...r}>{() => {
       const c = r.dados;
@@ -95,6 +96,8 @@ export function ChamadoDetalhe({ id }: { id: string }) {
               { t: 'Frete + desl.', num: true, c: o => moeda(Number(o.valor_frete) + Number(o.valor_deslocamento)), movel: false },
               { t: 'Total', num: true, c: o => <strong>{moeda(o.valor_total)}</strong> }, { t: 'Status', c: o => <Pill mapa={STATUS_ORC} valor={o.status} /> },
               { t: 'Decisão', c: o => o.aprovador ? <span className="small">{o.aprovador}: {o.justificativa_decisao}</span> : ['RECEBIDO', 'EM_ANALISE'].includes(o.status) && pode('orcamento.aprovar') ? <button className="btn pequeno primario" onClick={() => setDecidir(o.id)}>Analisar</button> : '—' },
+              { t: '', c: o => aberto && pode('orcamento.registrar') && ['RECEBIDO', 'EM_ANALISE', 'APROVADO'].includes(o.status)
+                  ? <button className="btn pequeno" title="Gera uma nova versão; a atual fica guardada como substituída" onClick={() => setEditarOrc(o.id)}>Editar</button> : null },
             ]} />
           </div>
 
@@ -118,6 +121,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
           {modal === 'encerrar' && <Encerrar c={c} onFechar={() => setModal('')} onOk={r.recarregar} />}
           {modal === 'cancelar' && <Cancelar c={c} onFechar={() => setModal('')} onOk={r.recarregar} />}
           {modal === 'custo' && <LancarCusto inicial={{ equipamento_id: c.equipamento_id, chamado_id: c.id, fornecedor_id: c.fornecedor_id }} rotuloEquip={c.equipamento} onFechar={() => setModal('')} onOk={r.recarregar} />}
+          {editarOrc && <EditarOrcamento id={editarOrc} c={c} onFechar={() => setEditarOrc(null)} onOk={r.recarregar} />}
           {decidir && <DecidirOrcamento id={decidir} onFechar={() => setDecidir(null)} onOk={r.recarregar} />}
         </>
       );
@@ -147,23 +151,36 @@ function Diagnostico({ c, onFechar, onOk }: any) {
 }
 
 const ITEM_VAZIO = { tipo: 'PECA', descricao: '', quantidade: '1', valor_unitario: '' };
-function NovoOrcamento({ c, onFechar, onOk }: any) {
+/** Edição de orçamento: carrega a versão atual e grava uma nova versão (a atual fica SUBSTITUIDO). */
+function EditarOrcamento({ id, c, onFechar, onOk }: any) {
+  const r = useCarregar(() => api('GET', '/api/orcamentos/' + id), [id]);
+  return <Carregando {...r}>{() => <NovoOrcamento c={c} base={r.dados} onFechar={onFechar} onOk={onOk} />}</Carregando>;
+}
+
+function NovoOrcamento({ c, base, onFechar, onOk }: any) {
   const { ref, avisar } = useApp();
-  const { v, set } = useForm<any>({ fornecedor_id: c.fornecedor_id || '', validade: '', condicoes_pagamento: '', fornecedor_unico_justificativa: '' });
-  const [itens, setItens] = useState<any[]>([{ ...ITEM_VAZIO }, { ...ITEM_VAZIO, tipo: 'MAO_DE_OBRA' }]);
+  const { v, set } = useForm<any>(base
+    ? { fornecedor_id: base.fornecedor_id, validade: base.validade ? String(base.validade).slice(0, 10) : '',
+        condicoes_pagamento: base.condicoes_pagamento || '', fornecedor_unico_justificativa: base.fornecedor_unico_justificativa || '' }
+    : { fornecedor_id: c.fornecedor_id || '', validade: '', condicoes_pagamento: '', fornecedor_unico_justificativa: '' });
+  const [itens, setItens] = useState<any[]>(base
+    ? base.itens.map((i: any) => ({ tipo: i.tipo, servico_id: i.servico_id, descricao: i.descricao, quantidade: String(Number(i.quantidade)), valor_unitario: String(Number(i.valor_unitario)) }))
+    : [{ ...ITEM_VAZIO }, { ...ITEM_VAZIO, tipo: 'MAO_DE_OBRA' }]);
   const acao = useAcao();
   const total = itens.reduce((s, i) => s + (Number(i.quantidade) || 0) * (Number(i.valor_unitario) || 0), 0);
   const setItem = (k: number, campo: string, valor: string) => setItens(l => l.map((i, j) => (j === k ? { ...i, [campo]: valor } : i)));
   const salvar = async () => {
     const validos = itens.filter(i => i.descricao && Number(i.valor_unitario) >= 0 && i.valor_unitario !== '');
-    const r = await acao.executar(() => api('POST', '/api/orcamentos', { chamado_id: c.id, ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === '' ? null : x])), itens: validos }));
-    if (r) { avisar(`Orçamento nº ${r.numero} registrado (${moeda(r.valor_total)})`); onOk(); onFechar(); }
+    const dados = { chamado_id: c.id, ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === '' ? null : x])), itens: validos };
+    const r = await acao.executar(() => base ? api('POST', `/api/orcamentos/${base.id}/nova-versao`, dados) : api('POST', '/api/orcamentos', dados));
+    if (r) { avisar(`Orçamento nº ${r.numero} v${r.versao} ${base ? 'alterado' : 'registrado'} (${moeda(r.valor_total)})`); onOk(); onFechar(); }
   };
   return (
-    <Modal largo titulo="Registrar orçamento" onFechar={onFechar} rodape={<><strong style={{ marginRight: 'auto' }}>Total: {moeda(total)}</strong><button className="btn" onClick={onFechar}>Cancelar</button><button className="btn primario" disabled={acao.enviando || !v.fornecedor_id} onClick={salvar}>Registrar</button></>}>
+    <Modal largo titulo={base ? `Editar orçamento nº ${base.numero} (gera a versão ${base.versao + 1})` : 'Registrar orçamento'} onFechar={onFechar} rodape={<><strong style={{ marginRight: 'auto' }}>Total: {moeda(total)}</strong><button className="btn" onClick={onFechar}>Cancelar</button><button className="btn primario" disabled={acao.enviando || !v.fornecedor_id} onClick={salvar}>{base ? 'Salvar nova versão' : 'Registrar'}</button></>}>
       {acao.erro && <div className="aviso erro" role="alert">{acao.erro}</div>}
+      {base?.status === 'APROVADO' && <div className="aviso atencao">Este orçamento já foi aprovado. A nova versão volta para aprovação.</div>}
       <div className="campos">
-        <Campo rotulo="Fornecedor (homologado)" obrigatorio><Opcoes itens={ref.fornecedores.filter((f: any) => f.homologado && !f.tipos.includes('TRANSPORTADORA'))} valor={v.fornecedor_id} onChange={set('fornecedor_id')} rotulo={f => f.razao_social} /></Campo>
+        {base ? <Campo rotulo="Fornecedor"><input disabled value={base.fornecedor} /></Campo> : <Campo rotulo="Fornecedor (homologado)" obrigatorio><Opcoes itens={ref.fornecedores.filter((f: any) => f.homologado && !f.tipos.includes('TRANSPORTADORA'))} valor={v.fornecedor_id} onChange={set('fornecedor_id')} rotulo={f => f.razao_social} /></Campo>}
         <Campo rotulo="Validade"><input type="date" value={v.validade} onChange={set('validade')} /></Campo>
         <Campo rotulo="Condições de pagamento"><input value={v.condicoes_pagamento} onChange={set('condicoes_pagamento')} placeholder="Ex.: 28 dias" /></Campo>
       </div>

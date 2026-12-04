@@ -61,6 +61,10 @@ async function gravar(db: Db, usuarioId: string, d: z.infer<typeof orcamentoSche
   return o;
 }
 
+/** Segregação de funções: quem registrou não aprova, exceto o Gestor de TI. */
+const segregacaoOk = (u: { id: string; perfil: string }, o: { solicitante_id: string }) =>
+  o.solicitante_id !== u.id || u.perfil === 'GESTOR_TI';
+
 export function rotasOrcamentos(r: Router) {
   r.get('/api/orcamentos', async ({ usuario, query }) => {
     const u = exigir(usuario);
@@ -71,7 +75,7 @@ export function rotasOrcamentos(r: Router) {
     // Indica se o usuário pode aprovar (alçada e segregação)
     return linhas.map((o: any) => ({
       ...o,
-      posso_aprovar: pode(u, 'orcamento.aprovar') && o.solicitante_id !== u.id && Number(o.valor_total) <= Number(u.alcada_max)
+      posso_aprovar: pode(u, 'orcamento.aprovar') && segregacaoOk(u, o) && Number(o.valor_total) <= Number(u.alcada_max)
                      && ['RECEBIDO', 'EM_ANALISE'].includes(o.status),
     }));
   });
@@ -87,7 +91,7 @@ export function rotasOrcamentos(r: Router) {
                                               f.sla_reparo_dias, f.garantia_servico_dias
                                          FROM orcamento o JOIN fornecedor f ON f.id = o.fornecedor_id
                                         WHERE o.chamado_id = $1 AND o.status <> 'SUBSTITUIDO' ORDER BY o.valor_total`, [o.chamado_id]);
-      return { ...o, itens, cotacoes, posso_aprovar: pode(u, 'orcamento.aprovar') && o.solicitante_id !== u.id && Number(o.valor_total) <= Number(u.alcada_max) && ['RECEBIDO', 'EM_ANALISE'].includes(o.status) };
+      return { ...o, itens, cotacoes, posso_aprovar: pode(u, 'orcamento.aprovar') && segregacaoOk(u, o) && Number(o.valor_total) <= Number(u.alcada_max) && ['RECEBIDO', 'EM_ANALISE'].includes(o.status) };
     });
   });
 
@@ -121,7 +125,7 @@ export function rotasOrcamentos(r: Router) {
       const o = await db.one(`${SELECT_ORC} WHERE o.id = $1`, [params.id]);
       if (!o) throw new HttpError(404, 'Orçamento não encontrado');
       if (!['RECEBIDO', 'EM_ANALISE'].includes(o.status)) throw new HttpError(422, 'Orçamento não está pendente');
-      if (o.solicitante_id === u.id) throw new HttpError(422, 'Quem registrou o orçamento não pode aprová-lo (segregação de funções)');
+      if (!segregacaoOk(u, o)) throw new HttpError(422, 'Quem registrou o orçamento não pode aprová-lo (segregação de funções)');
       if (d.aprovar) {
         if (Number(o.valor_total) > Number(u.alcada_max)) {
           throw new HttpError(422, `Valor acima da sua alçada (R$ ${Number(u.alcada_max).toLocaleString('pt-BR')}). Encaminhe ao nível superior.`);
@@ -139,7 +143,7 @@ export function rotasOrcamentos(r: Router) {
         // Demais cotações do chamado ficam reprovadas automaticamente
         await db.query(`UPDATE orcamento SET status = 'REPROVADO', aprovador_id = $2, decidido_em = now(),
                           justificativa_decisao = 'Outra cotação aprovada' WHERE chamado_id = $1 AND id <> $3 AND status IN ('RECEBIDO','EM_ANALISE')
-                          AND solicitante_id <> $2`, [o.chamado_id, u.id, o.id]);
+                          AND ($4 OR solicitante_id <> $2)`, [o.chamado_id, u.id, o.id, u.perfil === 'GESTOR_TI']);
         await db.query(`UPDATE chamado SET aprovado_em = now(), fornecedor_id = $2, situacao = 'EM_REPARO' WHERE id = $1`, [o.chamado_id, o.fornecedor_id]);
         // Aguardando orçamento -> Em manutenção (o envio ao fornecedor é a próxima movimentação)
         const e = await db.one('SELECT status FROM equipamento WHERE id = $1', [o.equipamento_id]);
