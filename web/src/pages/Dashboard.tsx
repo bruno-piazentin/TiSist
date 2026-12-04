@@ -39,8 +39,9 @@ export function Dashboard() {
           <>
             {offline && <div className="aviso atencao">Dados guardados no aparelho em {new Date(em!).toLocaleString('pt-BR')}.</div>}
             <div className="grade g6" style={{ marginBottom: 16 }}>
-              <Kpi rotulo={`Custo (${meses} meses)`} valor={moeda(c.custo_periodo, true)}
-                   sub={variacao === null ? 'sem período anterior' : <span className={variacao > 0 ? 'var-pos' : 'var-neg'}>{variacao > 0 ? '▲' : '▼'} {num(Math.abs(variacao), 1)}% vs. período anterior</span>} />
+              <Kpi rotulo={`Custo de manutenção (${meses} meses)`} valor={moeda(c.custo_periodo, true)}
+                   sub={<>{variacao === null ? 'sem período anterior' : <span className={variacao > 0 ? 'var-pos' : 'var-neg'}>{variacao > 0 ? '▲' : '▼'} {num(Math.abs(variacao), 1)}% vs. período anterior</span>}
+                        {Number(c.custo_previsto) > 0 && <div title="Orçamentos aprovados ainda sem custo lançado: entram pelo valor orçado até o lançamento do custo real">inclui {moeda(c.custo_previsto, true)} orçado, sem custo lançado</div>}</>} />
               <Kpi rotulo="Em manutenção" valor={num(c.em_manutencao)} sub={`${num(c.aguardando_orcamento)} aguardando orçamento · ${num(100 * c.em_manutencao / (c.parque_ativo || 1), 1)}% do parque`} alerta={c.em_manutencao > 0 && c.em_manutencao / (c.parque_ativo || 1) > 0.05} />
               <Kpi rotulo="Em trânsito" valor={num(c.em_transito)} sub="entre loja, CD e fornecedor" />
               <Kpi rotulo="Chamados abertos" valor={num(c.chamados_abertos)} sub={`custo médio ${moeda(c.custo_medio_chamado, true)}`} />
@@ -172,7 +173,7 @@ function serieProjecao(t: any[], proj: number[]) {
   const n = t.length, total = n + Math.max(0, proj.length - 1);
   const real = Array.from({ length: total }, (_, i) => (i < n ? Number(t[i].custo) : null));
   const projecao = Array.from({ length: total }, (_, i) => (i === n - 2 ? Number(t[i].custo) : i >= n - 1 ? proj[i - (n - 1)] ?? null : null));
-  return [{ nome: 'Custo realizado', valores: real, cor: '#155e5f' }, { nome: 'Projeção', valores: projecao, cor: '#c98a1b', tracejada: true }];
+  return [{ nome: 'Custo de manutenção', valores: real, cor: '#155e5f' }, { nome: 'Projeção', valores: projecao, cor: '#c98a1b', tracejada: true }];
 }
 function proximosMeses(ultimo: string, n: number) {
   const [a, m] = ultimo.split('-').map(Number);

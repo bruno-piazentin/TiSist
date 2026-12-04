@@ -31,9 +31,10 @@ export function rotasDashboard(r: Router) {
 
       const [cards] = await db.query(`
         SELECT
-          (SELECT coalesce(sum(valor),0) FROM custo_lancamento WHERE competencia >= ${ini} AND ${fLoja('loja_id')}) AS custo_periodo,
-          (SELECT coalesce(sum(valor),0) FROM custo_lancamento WHERE competencia >= ${iniAnt} AND competencia < ${ini} AND ${fLoja('loja_id')}) AS custo_periodo_anterior,
-          (SELECT coalesce(sum(valor),0) FROM custo_lancamento WHERE competencia = date_trunc('month', now()) AND ${fLoja('loja_id')}) AS custo_mes,
+          (SELECT coalesce(sum(valor),0) FROM vw_custo_manutencao WHERE competencia >= ${ini} AND ${fLoja('loja_id')}) AS custo_periodo,
+          (SELECT coalesce(sum(valor),0) FROM vw_custo_manutencao WHERE competencia >= ${iniAnt} AND competencia < ${ini} AND ${fLoja('loja_id')}) AS custo_periodo_anterior,
+          (SELECT coalesce(sum(valor),0) FROM vw_custo_manutencao WHERE competencia = date_trunc('month', now()) AND ${fLoja('loja_id')}) AS custo_mes,
+          (SELECT coalesce(sum(valor),0) FROM vw_custo_manutencao WHERE previsto AND competencia >= ${ini} AND ${fLoja('loja_id')}) AS custo_previsto,
           (SELECT count(*) FROM equipamento WHERE status IN ('AGUARDANDO_ORCAMENTO','EM_MANUTENCAO','TRANSITO') AND ${fLoja('loja_id')}) AS em_manutencao,
           (SELECT count(*) FROM equipamento WHERE status = 'TRANSITO' AND ${fLoja('loja_id')}) AS em_transito,
           (SELECT count(*) FROM equipamento WHERE status = 'AGUARDANDO_ORCAMENTO' AND ${fLoja('loja_id')}) AS aguardando_orcamento,
@@ -45,7 +46,7 @@ export function rotasDashboard(r: Router) {
             WHERE aprovado_em IS NOT NULL AND aberto_em >= ${ini} AND ${fLoja('loja_id')}) AS dias_aguardando_orcamento,
           (SELECT round(100.0 * count(*) FILTER (WHERE reincidente) / nullif(count(*),0), 1) FROM chamado
             WHERE tipo = 'CORRETIVA' AND situacao <> 'CANCELADO' AND aberto_em >= ${ini} AND ${fLoja('loja_id')}) AS taxa_reincidencia,
-          (SELECT round(sum(cl.valor) / nullif(count(DISTINCT cl.chamado_id),0), 2) FROM custo_lancamento cl
+          (SELECT round(sum(cl.valor) / nullif(count(DISTINCT cl.chamado_id),0), 2) FROM vw_custo_manutencao cl
             WHERE cl.chamado_id IS NOT NULL AND cl.competencia >= ${ini} AND ${fLoja('cl.loja_id')}) AS custo_medio_chamado,
           (SELECT round(100.0 * count(*) FILTER (WHERE c.retorno_loja_em - c.aberto_em <= make_interval(days => coalesce(f.sla_reparo_dias, 999)))
                         / nullif(count(*),0), 1)
@@ -61,14 +62,14 @@ export function rotasDashboard(r: Router) {
                round(coalesce(sum(c.valor) FILTER (WHERE c.competencia >= ${ini}), 0) / nullif(l.qtd_checkouts, 0), 2) AS custo_checkout,
                (SELECT count(*) FROM chamado ch WHERE ch.loja_id = l.id AND ch.aberto_em >= ${ini}) AS chamados,
                (SELECT count(*) FROM equipamento e WHERE e.loja_id = l.id AND e.status NOT IN ('BAIXADO','DESCARTADO','EM_ESTOQUE')) AS equipamentos
-          FROM loja l LEFT JOIN custo_lancamento c ON c.loja_id = l.id
+          FROM loja l LEFT JOIN vw_custo_manutencao c ON c.loja_id = l.id
          WHERE l.tipo <> 'CD' AND ${fLoja('l.id')} AND EXISTS (SELECT 1 FROM equipamento e WHERE e.loja_id = l.id)
          GROUP BY l.id ORDER BY custo DESC`, P);
 
       const tendencia = await db.query(`
         WITH m AS (SELECT generate_series(${ini}, date_trunc('month', now()), interval '1 month')::date AS mes)
         SELECT to_char(m.mes, 'YYYY-MM') AS mes,
-               coalesce((SELECT sum(valor) FROM custo_lancamento c WHERE c.competencia = m.mes AND ${fLoja('c.loja_id')}), 0) AS custo,
+               coalesce((SELECT sum(valor) FROM vw_custo_manutencao c WHERE c.competencia = m.mes AND ${fLoja('c.loja_id')}), 0) AS custo,
                (SELECT count(*) FROM chamado ch WHERE date_trunc('month', ch.aberto_em) = m.mes AND ch.tipo = 'CORRETIVA' AND ${fLoja('ch.loja_id')}) AS chamados,
                (SELECT count(*) FROM chamado ch WHERE date_trunc('month', ch.aberto_em) = m.mes AND ch.reincidente AND ${fLoja('ch.loja_id')}) AS reincidentes
           FROM m ORDER BY m.mes`, P);
@@ -83,11 +84,11 @@ export function rotasDashboard(r: Router) {
       const projecao = projetar(fechados.slice(-6), 3);
 
       const porGrupo = await db.query(`
-        SELECT g.nome, sum(c.valor) AS custo FROM custo_lancamento c JOIN equipamento e ON e.id = c.equipamento_id
+        SELECT g.nome, sum(c.valor) AS custo FROM vw_custo_manutencao c JOIN equipamento e ON e.id = c.equipamento_id
           JOIN grupo_produto g ON g.id = e.grupo_id WHERE c.competencia >= ${ini} AND ${fLoja('c.loja_id')}
          GROUP BY g.nome ORDER BY custo DESC`, P);
       const porDepartamento = await db.query(`
-        SELECT d.nome, sum(c.valor) AS custo FROM custo_lancamento c JOIN departamento d ON d.id = c.departamento_id
+        SELECT d.nome, sum(c.valor) AS custo FROM vw_custo_manutencao c JOIN departamento d ON d.id = c.departamento_id
          WHERE c.competencia >= ${ini} AND ${fLoja('c.loja_id')} GROUP BY d.nome ORDER BY custo DESC`, P);
 
       // Reincidência por modelo: taxa de falha sobre a base instalada (não número absoluto)

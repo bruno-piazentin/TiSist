@@ -81,7 +81,7 @@ CHANGELOG.md     o que mudou em cada versão
 | Login | Perfil | Observação |
 | --- | --- | --- |
 | admin | Administrador | Usuários e parâmetros; não aprova valores |
-| gestor | Gestor de TI | Alçada R$ 1.000 |
+| gestor | Gestor de TI | Alçada R$ 1.000; lança custos |
 | coordenador | Coordenador | Alçada R$ 5.000 |
 | diretoria | Diretoria | Sem limite |
 | tecnico | Técnico | Lojas L01 a L04 e CD |

@@ -53,7 +53,7 @@ const PERMISSOES = {
   'orcamento.aprovar':   ['GESTOR_TI', 'COORDENADOR', 'COMPRAS', 'DIRETORIA'],
   'baixa.solicitar':     ['GESTOR_TI', 'COORDENADOR', 'TECNICO'],
   'baixa.aprovar':       ['GESTOR_TI', 'COORDENADOR', 'DIRETORIA'],
-  'custo.lancar':        ['COMPRAS'],
+  'custo.lancar':        ['GESTOR_TI', 'COMPRAS'],
   'custo.fechar':        ['COMPRAS'],
   'agenda.gerir':        ['GESTOR_TI', 'COORDENADOR', 'TECNICO'],
   'auditoria.ver':       ['ADMIN', 'AUDITORIA', 'DIRETORIA', 'GESTOR_TI'],

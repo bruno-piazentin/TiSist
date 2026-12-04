@@ -8,6 +8,12 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.5.5 (04/12/2026)
+
+- **Gestor de TI lança custo** (e estorna) pelo botão "Lançar custo" no chamado e na tela Custos. Antes só o perfil Compras lançava. O dashboard soma os custos lançados (realizado), não o orçamento aprovado. Fechar competência continua só com Compras.
+- **Dashboard mostra o custo de manutenção completo**: além dos custos lançados, entram os orçamentos aprovados que ainda não têm custo lançado (pelo valor orçado, no mês da aprovação). Quando o custo real é lançado no chamado, ele substitui o valor orçado, sem contar duas vezes. O card de custo mostra quanto do total ainda é orçado.
+- Banco: script `db/19_custo_manutencao.sql` (aplicado automaticamente pelo `sisti atualizar`).
+
 ## 1.5.4 (04/12/2026)
 
 - **Editar orçamento**: botão "Editar" nos orçamentos do chamado (Recebido, Em análise ou Aprovado sem custo lançado). Gera uma nova versão; a anterior fica guardada como substituída. Fornecedor não muda. Orçamento já aprovado volta para aprovação.
