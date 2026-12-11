@@ -309,8 +309,9 @@ function FormPdv({ pdv, onFechar, onOk }: { pdv: any; onFechar: () => void; onOk
     const casa = (e: any) => pos.sugere.test(`${e.produto} ${e.descricao} ${e.grupo}`);
     return [...lista.filter(casa), ...lista.filter((e: any) => !casa(e))];
   };
+  // Descrição primeiro; modelo e patrimônio/série só para diferenciar equipamentos iguais
   const rotuloEquip = (e: any) =>
-    `${e.modelo || e.descricao} · ${e.patrimonio ? 'pat. ' + e.patrimonio : 'série ' + e.numero_serie}${e.status !== 'ATIVO' ? ` (${STATUS[e.status]?.rotulo || e.status})` : ''}`;
+    `${e.descricao || e.produto}${e.modelo ? ` (${e.modelo})` : ''} · ${e.patrimonio ? 'pat. ' + e.patrimonio : 'série ' + e.numero_serie}${e.status !== 'ATIVO' ? ` (${STATUS[e.status]?.rotulo || e.status})` : ''}`;
 
   return (
     <Modal largo titulo={pdv.id ? `Editar PDV ${pdv.numero}` : 'Incluir PDV'} onFechar={onFechar}

@@ -8,6 +8,12 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.8.1 (11/12/2026)
+
+- Incluir/editar PDV: na escolha dos equipamentos (computador, monitor, impressora, periféricos), as opções passam a
+  mostrar primeiro a **descrição** do equipamento, depois o modelo e o patrimônio (ou a série, quando não há patrimônio).
+  Antes aparecia o modelo, parecido com o número de série.
+
 ## 1.8.0 (11/12/2026)
 
 - **Alerta da agenda do dia**: sino na barra do topo, ao lado de "Conectado". O número vermelho mostra quantas tarefas
