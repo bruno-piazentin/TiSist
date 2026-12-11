@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { Ic } from '../icones';
 import { Campo, Carregando, Link, Modal, Opcoes, STATUS, dataHora, useAcao, useApp, useCarregar } from '../ui';
+import { FotosPdv } from './PdvFotos';
 
 // Posições de equipamento no PDV, na ordem de exibição. `sugere` destaca os equipamentos mais prováveis na lista.
 const POSICOES = [
@@ -122,7 +123,7 @@ export function Pdvs() {
               <p>{todos.length ? 'Nenhum PDV com esse filtro.' : 'Nenhum PDV cadastrado ainda.'}</p>
               {!todos.length && pode('equipamento.gerir') && <button className="btn primario" onClick={() => setEditar({ loja_id: loja })}>Incluir o primeiro PDV</button>}
             </div>
-          : porLoja.map(lista => <GrupoLoja key={lista[0].loja_id} lista={lista} onAbrir={setAberto} />)
+          : porLoja.map(lista => <GrupoLoja key={lista[0].loja_id} lista={lista} onAbrir={(p, foco) => setAberto({ ...p, _foco: foco })} />)
       )}</Carregando>
 
       {aberto && <DetalhePdv pdv={aberto} onFechar={() => setAberto(null)} onEditar={() => { setEditar(aberto); setAberto(null); }} onAtualizado={r.recarregar} />}
@@ -131,7 +132,7 @@ export function Pdvs() {
   );
 }
 
-function GrupoLoja({ lista, onAbrir }: { lista: any[]; onAbrir: (p: any) => void }) {
+function GrupoLoja({ lista, onAbrir }: { lista: any[]; onAbrir: (p: any, foco?: 'fotos') => void }) {
   const falhas = lista.filter(p => comunicacao(p).tipo === 'falha').length;
   const parados = lista.filter(p => p.situacao === 'PARADO').length;
   return (
@@ -144,18 +145,20 @@ function GrupoLoja({ lista, onAbrir }: { lista: any[]; onAbrir: (p: any) => void
           {falhas > 0 && <> · <span className="txt-vermelho">{falhas} sem comunicação</span></>}
         </span>
       </header>
-      <div className="pdv-grade">{lista.map(p => <CartaoPdv key={p.id} p={p} onAbrir={() => onAbrir(p)} />)}</div>
+      <div className="pdv-grade">{lista.map(p => <CartaoPdv key={p.id} p={p} onAbrir={foco => onAbrir(p, foco)} />)}</div>
     </section>
   );
 }
 
-function CartaoPdv({ p, onAbrir }: { p: any; onAbrir: () => void }) {
+function CartaoPdv({ p, onAbrir }: { p: any; onAbrir: (foco?: 'fotos') => void }) {
+  const fotos = Number(p.qtd_fotos) || 0;
   const c = comunicacao(p);
   const alertas = alertasZabbix(p);
   const estado = p.situacao === 'INATIVO' ? 'inativo' : c.tipo === 'falha' ? 'falha' : p.situacao === 'PARADO' ? 'parado' : 'ok';
   return (
-    <button className={'pdv-cartao e-' + estado} onClick={onAbrir}
-      aria-label={`PDV ${p.numero}, ${SITUACAO[p.situacao].rotulo}, ${c.texto}. Abrir detalhes`}>
+    // Clicar na câmera abre o detalhe já na seção de fotos
+    <button className={'pdv-cartao e-' + estado} onClick={e => onAbrir((e.target as HTMLElement).closest('.pdv-slot-foto') ? 'fotos' : undefined)}
+      aria-label={`PDV ${p.numero}, ${SITUACAO[p.situacao].rotulo}, ${c.texto}, ${fotos ? fotos + ' foto' + (fotos > 1 ? 's' : '') : 'sem fotos'}. Abrir detalhes`}>
       <div className="pdv-cab">
         <div className="pdv-num"><small>PDV</small>{String(p.numero).padStart(2, '0')}</div>
         <span className={'pill p-' + SITUACAO[p.situacao].cor}>{SITUACAO[p.situacao].rotulo}</span>
@@ -177,6 +180,9 @@ function CartaoPdv({ p, onAbrir }: { p: any; onAbrir: () => void }) {
             </span>
           );
         })}
+        <span className={'pdv-slot pdv-slot-foto ' + (fotos ? 's-foto' : 's-vazio')} title={fotos ? `${fotos} foto${fotos > 1 ? 's' : ''} do PDV` : 'Sem fotos: clique para anexar'}>
+          <Ic.camera tamanho={17} />{fotos > 0 && <b>{fotos > 99 ? '99+' : fotos}</b>}
+        </span>
       </div>
       {alertas.length > 0 && <div className="pdv-zbx"><Ic.alerta tamanho={14} />{alertas.length} alerta{alertas.length > 1 ? 's' : ''} no Zabbix</div>}
     </button>
@@ -264,6 +270,7 @@ function DetalhePdv({ pdv, onFechar, onEditar, onAtualizado }: { pdv: any; onFec
         })}
       </ul>
       {p.observacao && <><h3 style={{ marginTop: 18 }}>Observação</h3><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.observacao}</p></>}
+      <FotosPdv pdv={p} focar={pdv._foco === 'fotos'} onMudou={onAtualizado} />
     </Modal>
   );
 }

@@ -15,6 +15,7 @@ import { rotasDashboard } from './modules/dashboard';
 import { rotasSync } from './modules/sync';
 import { rotasAgenda } from './modules/agenda';
 import { rotasPdv } from './modules/pdv';
+import { rotasAnexos } from './modules/anexos';
 import { iniciarMonitorPdv, rotasMonitor, statusMonitor } from './monitor-pdv';
 import { importarDoAmbiente, rotasConfiguracao } from './modules/configuracao';
 
@@ -34,6 +35,7 @@ rotasDashboard(router);
 rotasSync(router);
 rotasAgenda(router);
 rotasPdv(router);
+rotasAnexos(router);
 rotasConfiguracao(router, statusMonitor);
 rotasMonitor(router);
 
@@ -58,7 +60,7 @@ const server = createServer(async (req, res) => {
     } else if (!achado.rota.publica) {
       throw new HttpError(401, 'Não autenticado');
     }
-    const body = ['POST', 'PUT'].includes(req.method || '') ? await lerCorpo(req) : {};
+    const body = ['POST', 'PUT'].includes(req.method || '') ? await lerCorpo(req, achado.rota.limiteCorpo) : {};
     const resultado = await achado.rota.handler({ req, res, params: achado.params, query: url.searchParams, body, usuario });
     if (!res.headersSent) enviarJson(res, 200, resultado ?? { ok: true });
   } catch (e) {

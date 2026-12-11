@@ -55,6 +55,7 @@ const PERMISSOES = {
   'baixa.aprovar':       ['GESTOR_TI', 'COORDENADOR', 'DIRETORIA'],
   'custo.lancar':        ['GESTOR_TI', 'COMPRAS'],
   'custo.fechar':        ['COMPRAS'],
+  'pdv.foto':           ['ADMIN', 'GESTOR_TI', 'COORDENADOR', 'TECNICO', 'GERENTE_LOJA'],
   'agenda.gerir':        ['GESTOR_TI', 'COORDENADOR', 'TECNICO'],
   'auditoria.ver':       ['ADMIN', 'AUDITORIA', 'DIRETORIA', 'GESTOR_TI'],
 } satisfies Record<string, Perfil[]>;

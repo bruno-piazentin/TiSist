@@ -116,6 +116,9 @@ export function Carregando({ erro, carregando, dados, children }: { erro?: strin
 const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const focaveisEm = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(FOCAVEIS)].filter(x => x.offsetParent !== null);
 
+/** Janelas abertas, da mais antiga para a mais recente: só a última responde a Esc/Tab (vale também para janelas em portal). */
+const pilhaModais: HTMLElement[] = [];
+
 export function Modal({ titulo, onFechar, children, rodape, largo }: { titulo: string; onFechar: () => void; children: ReactNode; rodape?: ReactNode; largo?: boolean }) {
   const caixa = useRef<HTMLDivElement>(null);
   const tituloId = useId();
@@ -126,13 +129,17 @@ export function Modal({ titulo, onFechar, children, rodape, largo }: { titulo: s
     const toque = window.matchMedia?.('(pointer: coarse)').matches;
     const campo = toque ? null : el.querySelector<HTMLElement>('.modal-corpo :is(input, select, textarea):not([disabled]):not([type=hidden])');
     (campo || el).focus({ preventScroll: true });
-    return () => { if (anterior && document.contains(anterior)) anterior.focus({ preventScroll: true }); };
+    pilhaModais.push(el);
+    return () => {
+      const i = pilhaModais.lastIndexOf(el); if (i >= 0) pilhaModais.splice(i, 1);
+      if (anterior && document.contains(anterior)) anterior.focus({ preventScroll: true });
+    };
   }, []);
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const el = caixa.current;
       // com janelas empilhadas, só a de cima responde
-      if (!el || el.closest('.modal-fundo')?.nextElementSibling?.classList.contains('modal-fundo')) return;
+      if (!el || pilhaModais[pilhaModais.length - 1] !== el) return;
       if (e.key === 'Escape') { onFechar(); return; }
       if (e.key !== 'Tab') return;
       const lista = focaveisEm(el);

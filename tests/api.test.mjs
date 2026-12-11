@@ -326,6 +326,48 @@ await caso('PDV: cadastro, periféricos vinculados, situação Parado automátic
   assert.equal(fim.situacao, 'INATIVO');
 });
 
+await caso('fotos do PDV: anexar, listar, abrir, permissões, restrição por loja e excluir', async () => {
+  const pdv999 = (await chamar(T, 'GET', `/api/pdvs?loja=${L01.id}`)).dados.find(p => p.numero === 999);
+  assert.ok(pdv999, 'PDV 999 de teste existe');
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7), Buffer.from([0xff, 0xd9])]);
+  const foto = { imagem: 'data:image/jpeg;base64,' + jpeg.toString('base64'), miniatura: jpeg.toString('base64'), categoria: 'CONEXOES', legenda: 'teste cabos', largura: 10, altura: 8 };
+  const url = `/api/pdvs/${pdv999.id}/fotos`;
+  const qtd = async () => (await chamar(T, 'GET', `/api/pdvs?loja=${L01.id}`)).dados.find(p => p.id === pdv999.id).qtd_fotos;
+  const antes = await qtd();
+
+  assert.equal((await chamar(C, 'POST', url, foto)).status, 403, 'compras não anexa foto');
+  assert.equal((await chamar(T, 'POST', url, { ...foto, imagem: Buffer.from('isto não é uma imagem qualquer').toString('base64') })).status, 400, 'arquivo que não é imagem');
+  assert.equal((await chamar(T, 'POST', url, { ...foto, categoria: 'XYZ' })).status, 400, 'categoria inválida');
+
+  const r = await chamar(T, 'POST', url, foto);
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+  assert.equal(await qtd(), antes + 1, 'contador de fotos no cartão');
+  const lista = (await chamar(T, 'GET', url)).dados;
+  const minha = lista.find(f => f.id === r.dados.id);
+  assert.equal(minha.categoria, 'CONEXOES'); assert.equal(minha.legenda, 'teste cabos'); assert.ok(minha.pode_excluir);
+  assert.match(minha.miniatura, /^data:image\/jpeg;base64,/);
+
+  const arq = await fetch(API + `/api/anexos/${r.dados.id}/arquivo`, { headers: { authorization: 'Bearer ' + T } });
+  assert.equal(arq.status, 200); assert.equal(arq.headers.get('content-type'), 'image/jpeg');
+  assert.ok(Buffer.from(await arq.arrayBuffer()).equals(jpeg), 'devolve o mesmo arquivo');
+  assert.equal((await fetch(API + `/api/anexos/${r.dados.id}/arquivo`)).status, 401, 'arquivo exige login');
+
+  // gerente da loja também documenta, mas não exclui foto de outra pessoa; coordenador exclui
+  const rg = await chamar(GR, 'POST', url, { ...foto, categoria: 'ESTADO', legenda: null });
+  assert.equal(rg.status, 200, JSON.stringify(rg.dados));
+  assert.equal((await chamar(GR, 'POST', `/api/anexos/${r.dados.id}/excluir`)).status, 403, 'gerente não exclui foto do técnico');
+  assert.equal((await chamar(CO, 'POST', `/api/anexos/${rg.dados.id}/excluir`)).status, 200, 'coordenador exclui');
+
+  // restrição por loja: técnico não vê PDV/foto de loja fora da sua área
+  const fora = (await chamar(A, 'GET', '/api/pdvs')).dados.find(p => p.loja_codigo === 'L05');
+  if (fora) assert.equal((await chamar(T, 'POST', `/api/pdvs/${fora.id}/fotos`, foto)).status, 404, 'PDV de outra loja');
+
+  assert.equal((await chamar(T, 'POST', `/api/anexos/${r.dados.id}/excluir`)).status, 200);
+  assert.ok(!(await chamar(T, 'GET', url)).dados.some(f => f.id === r.dados.id), 'excluída some da lista');
+  assert.equal((await chamar(T, 'GET', `/api/anexos/${r.dados.id}/arquivo`)).status, 404);
+  assert.equal(await qtd(), antes);
+});
+
 console.log('Parâmetros e configurações');
 await caso('configurações: permissão por grupo, token nunca devolvido, troca de endereço apaga o token', async () => {
   // sem grupo: não vê nem altera

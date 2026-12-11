@@ -19,15 +19,16 @@ export interface Ctx {
 }
 export type Handler = (ctx: Ctx) => Promise<unknown>;
 
-interface Rota { metodo: string; partes: string[]; handler: Handler; publica: boolean }
+interface Rota { metodo: string; partes: string[]; handler: Handler; publica: boolean; limiteCorpo?: number }
 
 export class Router {
   private rotas: Rota[] = [];
-  add(metodo: string, caminho: string, handler: Handler, publica = false) {
-    this.rotas.push({ metodo, partes: caminho.split('/').filter(Boolean), handler, publica });
+  add(metodo: string, caminho: string, handler: Handler, publica = false, limiteCorpo?: number) {
+    this.rotas.push({ metodo, partes: caminho.split('/').filter(Boolean), handler, publica, limiteCorpo });
   }
   get(c: string, h: Handler) { this.add('GET', c, h); }
-  post(c: string, h: Handler) { this.add('POST', c, h); }
+  /** limiteCorpo: bytes aceitos no corpo (padrão 2 MB); use só em rotas de envio de arquivo. */
+  post(c: string, h: Handler, limiteCorpo?: number) { this.add('POST', c, h, false, limiteCorpo); }
   put(c: string, h: Handler) { this.add('PUT', c, h); }
 
   match(metodo: string, caminho: string) {

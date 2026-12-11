@@ -45,6 +45,15 @@ export async function baixarCsv(caminho: string, nome: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Baixa um arquivo autenticado (ex.: foto) como Blob. */
+export async function baixarBlob(caminho: string): Promise<Blob> {
+  let r: Response;
+  try { r = await fetch(caminho, { headers: token ? { Authorization: 'Bearer ' + token } : {} }); }
+  catch { throw new SemConexao(); }
+  if (!r.ok) { const d = await r.json().catch(() => null); throw new ErroApi(r.status, d?.erro || `Erro ${r.status}`); }
+  return r.blob();
+}
+
 /** GET com cache local: se a rede falhar, devolve a última cópia (marcada como offline). */
 export async function getComCache<T = any>(caminho: string): Promise<{ dados: T; offline: boolean; em?: string }> {
   try {

@@ -34,7 +34,8 @@ const SELECT_PDV = `
               WHEN per.parados > 0 THEN 'PARADO'
               ELSE 'ATIVO' END AS situacao,
          c.online, c.verificado_em, c.ultima_resposta, c.offline_desde, c.latencia_ms,
-         c.zabbix_disponivel, c.zabbix_problemas, c.zabbix_verificado_em
+         c.zabbix_disponivel, c.zabbix_problemas, c.zabbix_verificado_em,
+         (SELECT count(*)::int FROM anexo a WHERE a.entidade = 'pdv' AND a.entidade_id = p.id AND a.excluido_em IS NULL) AS qtd_fotos
     FROM pdv p
     JOIN loja l ON l.id = p.loja_id
     LEFT JOIN pdv_comunicacao c ON c.pdv_id = p.id

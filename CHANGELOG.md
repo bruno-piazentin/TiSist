@@ -8,6 +8,21 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.7.0 (11/12/2026)
+
+- **Fotos do PDV** para documentar o estado geral e as conexões. No cartão do PDV, o ícone de câmera (depois da balança)
+  mostra quantas fotos há; ao clicar, o detalhe abre direto na seção **Fotos do PDV**.
+  - No celular: **Tirar foto** (câmera) ou **Galeria**; no computador: **Adicionar fotos** (até 10 por envio).
+  - Cada envio tem categoria (**Estado geral**, **Conexões** ou **Outro**) e legenda opcional.
+  - A foto é reduzida no próprio aparelho antes do envio (até 1600 px, JPEG): em geral 200 a 500 KB.
+  - Abrir a foto em tamanho grande, passar para a anterior/próxima e **Baixar**.
+  - Anexam fotos: técnico, coordenador, gestor de TI, gerente de loja e administrador. Excluem: quem enviou,
+    coordenador, gestor de TI e administrador. Excluir só esconde a foto; envio e exclusão ficam no histórico.
+  - Cada um vê só as fotos dos PDVs das lojas a que tem acesso. Até 60 fotos por PDV.
+- As fotos ficam no banco de dados e entram no backup diário, sem configuração extra.
+- Janelas sobrepostas: Esc e Tab passam a valer só para a janela de cima.
+- Banco: script `db/20_pdv_fotos.sql` (aplicado automaticamente pelo `sisti atualizar`).
+
 ## 1.6.0 (04/12/2026)
 
 - **Relatório "Despesas por período"** (menu Operação): lista todas as despesas entre duas datas — manutenção lançada (peça, mão de obra, frete, deslocamento, outros), manutenção aprovada ainda sem custo lançado (valor orçado) e compra de equipamentos (data e valor de aquisição).
