@@ -1,6 +1,8 @@
 // Agenda: calendário mensal; clicar no dia mostra os agendamentos daquela data e permite criar um novo.
 import { useMemo, useState } from 'react';
 import { api } from '../api';
+import { Ic } from '../icones';
+import { imprimirAgendaDia } from '../imprimirAgenda';
 import { Campo, Carregando, Link, Modal, Opcoes, Pill, useAcao, useApp, useCarregar, useForm } from '../ui';
 
 export const TIPO_AGENDA: Record<string, { rotulo: string; cor: string }> = {
@@ -11,7 +13,7 @@ export const TIPO_AGENDA: Record<string, { rotulo: string; cor: string }> = {
   REUNIAO: { rotulo: 'Reunião', cor: 'cinza' },
   OUTRO: { rotulo: 'Outro', cor: 'cinza' },
 };
-const SITUACAO_AGENDA: Record<string, { rotulo: string; cor: string }> = {
+export const SITUACAO_AGENDA: Record<string, { rotulo: string; cor: string }> = {
   AGENDADO: { rotulo: 'Agendado', cor: 'azul' },
   CONCLUIDO: { rotulo: 'Concluído', cor: 'verde' },
   CANCELADO: { rotulo: 'Cancelado', cor: 'cinza' },
@@ -21,9 +23,9 @@ const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Data local em AAAA-MM-DD (sem converter para UTC). */
-const isoLocal = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const dataLonga = (iso: string) => { const t = new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
-const horario = (a: any) => a.hora_inicio ? a.hora_inicio + (a.hora_fim ? '–' + a.hora_fim : '') : 'Dia todo';
+export const isoLocal = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const dataLonga = (iso: string) => { const t = new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
+export const horario = (a: any) => a.hora_inicio ? a.hora_inicio + (a.hora_fim ? '–' + a.hora_fim : '') : 'Dia todo';
 
 /** 42 dias (6 semanas, começando no domingo) que cobrem o mês. */
 function diasDaGrade(ano: number, mes: number) {
@@ -64,6 +66,14 @@ export function Agenda() {
   };
   const doDia = porDia[selecionado] ?? [];
   const podeGerir = pode('agenda.gerir');
+  const imprimir = () => {
+    const filtros: string[] = [];
+    const l = loja && ref.lojas.find((x: any) => x.id === loja);
+    if (l) filtros.push(`Loja: ${l.codigo} – ${l.nome_fantasia}`);
+    if (resp === 'EU') filtros.push(`Responsável: ${usuario.nome}`);
+    else if (resp) filtros.push('Responsável: ' + ((responsaveis.dados ?? []).find((p: any) => p.id === resp)?.nome ?? ''));
+    imprimirAgendaDia({ data: selecionado, itens: doDia, filtros, usuario: usuario.nome });
+  };
 
   return (
     <>
@@ -117,6 +127,7 @@ export function Agenda() {
         <div className="card dia-painel">
           <div className="card-topo">
             <h2>{dataLonga(selecionado)}</h2>
+            <button className="btn pequeno" onClick={imprimir} disabled={!r.dados} title="Imprimir ou salvar em PDF os detalhes deste dia"><Ic.impressora tamanho={16} />Imprimir</button>
           </div>
           <Carregando {...r}>{() => <>
             {doDia.length === 0 && <div className="muted" style={{ padding: '8px 0 14px' }}>Nenhum agendamento nesta data.</div>}

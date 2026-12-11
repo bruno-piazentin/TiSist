@@ -14,6 +14,7 @@ import { Despesas } from './pages/Despesas';
 import { Cadastros, Usuarios, Parametros } from './pages/Cadastros';
 import { Fila } from './pages/Fila';
 import { Agenda } from './pages/Agenda';
+import { AlertaAgenda } from './AlertaAgenda';
 import { Ic, type Icone as IconeT } from './icones';
 
 function Login({ onEntrar }: { onEntrar: (u: Usuario) => void }) {
@@ -238,6 +239,7 @@ function Shell({ usuario, onSair }: { usuario: Usuario; onSair: () => void }) {
               {online ? <Ic.nuvem tamanho={16} /> : <Ic.semNuvem tamanho={16} />}
               <span>{online ? 'Conectado' : 'Sem conexão'}{filaQtd ? ` · ${filaQtd} na fila` : ''}</span>
             </div>
+            <AlertaAgenda caminho={caminho} />
             <MenuUsuario usuario={usuario} online={online} filaQtd={filaQtd} onSair={onSair} />
           </header>
           <main className="main" id="conteudo" ref={conteudo} tabIndex={-1}>

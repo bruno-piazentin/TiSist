@@ -71,6 +71,22 @@ h3 { font-size: 13px; margin: 0 0 8px; color: var(--texto-2); text-transform: up
 .conexao { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 20px; }
 .conexao.on { color: #166534; background: var(--verde-claro); }
 .conexao.off { color: #8a5c0c; background: var(--ambar-claro); }
+/* Alerta da agenda do dia (sino ao lado de "Conectado") */
+.alerta-agenda { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%;
+  border: 1px solid transparent; background: none; color: var(--texto-2); cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.alerta-agenda:hover { background: var(--superficie); border-color: var(--borda); }
+.alerta-agenda.pendente { color: #8a5c0c; background: var(--ambar-claro); border-color: #f0d99c; }
+.alerta-agenda-n { position: absolute; top: -4px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--vermelho); color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px #f3f5f4; font-variant-numeric: tabular-nums; }
+.ad-secao + .ad-secao { margin-top: 14px; }
+.ad-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ad-titulo { display: flex; align-items: center; gap: 6px; font-size: 14px; margin: 0 0 8px; }
+.ad-titulo.atraso { color: #8a5c0c; }
+.ad-item { display: flex; gap: 10px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px; padding: 10px; }
+.ad-item.resolvido { background: #fafbf9; }
+.ad-item.cancelado strong { text-decoration: line-through; color: var(--texto-3); }
+.ad-data { display: block; color: #8a5c0c; }
+.ad-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .usuario-menu { position: relative; }
 .usuario-btn { display: flex; align-items: center; gap: 10px; padding: 4px 10px 4px 4px; border: 1px solid transparent; border-radius: 40px; background: none; cursor: pointer; font: inherit; color: var(--texto); transition: background .15s, border-color .15s; }
 .usuario-btn:hover, .usuario-btn.aberto { background: var(--superficie); border-color: var(--borda); box-shadow: var(--sombra); }
@@ -238,6 +254,7 @@ input[type=checkbox] { width: auto; }
   .logo-movel { display: flex; }
   .conexao span, .usuario-txt, .usuario-btn > svg { display: none; }
   .usuario-btn { padding: 3px; }
+  .alerta-agenda { width: 44px; height: 44px; }
   .usuario-links { display: flex; }
   .main { padding: 14px 12px 96px; }
   input, select, textarea { font-size: 16px; min-height: 44px; }

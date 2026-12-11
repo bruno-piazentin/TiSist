@@ -60,6 +60,31 @@ export function rotasAgenda(r: Router) {
       WHERE u.ativo AND p.codigo IN ('GESTOR_TI','COORDENADOR','TECNICO') ORDER BY u.nome`));
   });
 
+  // Agenda do dia (alerta da barra do topo): tudo de hoje + o que ficou sem confirmar nos últimos 30 dias.
+  // A data vem do aparelho (fuso local do usuário).
+  r.get('/api/agenda/dia', async ({ usuario, query }) => {
+    const u = exigir(usuario);
+    const { data } = validar(z.object({ data: dia }), Object.fromEntries(query));
+    return tx(u.id, db => db.query(`${SELECT}
+      WHERE a.data = $1 OR (a.situacao = 'AGENDADO' AND a.data < $1 AND a.data >= $1::date - 30)
+      ORDER BY a.data, a.hora_inicio NULLS FIRST, a.titulo`, [data]));
+  });
+
+  // Confirma (CONCLUIDO), marca como não realizado (CANCELADO) ou reabre (AGENDADO) sem editar o restante.
+  r.post('/api/agenda/:id/situacao', async ({ usuario, params, body }) => {
+    const u = exigir(usuario, 'agenda.gerir');
+    const { situacao } = validar(z.object({ situacao: z.enum(['AGENDADO', 'CONCLUIDO', 'CANCELADO']) }), body);
+    return tx(u.id, async db => {
+      const antes = await db.one('SELECT situacao FROM agendamento WHERE id = $1', [validar(uuid, params.id)]);
+      if (!antes) throw new HttpError(404, 'Agendamento não encontrado');
+      if (antes.situacao === situacao) return { id: params.id, situacao };
+      await db.query('UPDATE agendamento SET situacao = $2 WHERE id = $1', [params.id, situacao]);
+      await registrarEvento(db, { tipo: 'AGENDAMENTO_ALTERADO', entidade: 'agendamento', entidadeId: params.id,
+                                  payload: { anterior: { situacao: antes.situacao }, novo: { situacao } }, usuarioId: u.id });
+      return { id: params.id, situacao };
+    });
+  });
+
   r.post('/api/agenda', async ({ usuario, body }) => {
     const u = exigir(usuario, 'agenda.gerir');
     const { chamado_numero, ...d } = validar(schema, body);

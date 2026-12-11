@@ -8,6 +8,20 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.8.0 (11/12/2026)
+
+- **Alerta da agenda do dia**: sino na barra do topo, ao lado de "Conectado". O número vermelho mostra quantas tarefas
+  ainda estão sem confirmação (as de hoje e as que ficaram pendentes nos últimos 30 dias).
+  - Ao clicar, abre a **Agenda do dia**: primeiro os pendentes de dias anteriores, depois as tarefas de hoje.
+  - Em cada tarefa: **Confirmar** (fica como concluída) ou **Não realizada** (sai da agenda). **Desfazer** volta para agendada.
+  - Confirmam: técnico, coordenador e gestor de TI. Os demais perfis só consultam.
+  - O alerta se atualiza a cada troca de tela e a cada 5 minutos. Cada confirmação fica registrada no histórico.
+- **Imprimir a agenda do dia** (ou salvar em PDF): botão **Imprimir** no painel do dia da tela Agenda e na janela
+  Agenda do dia do sino. A folha A4 traz para cada tarefa horário, título, tipo, situação, loja, responsável,
+  fornecedor, chamado e descrição, com as colunas **Realizada? ( ) Sim ( ) Não** e **Visto**, e linhas de assinatura
+  (responsável pela execução e conferido por). Na tela Agenda, os filtros de loja e responsável valem para a impressão.
+- Sem mudança no banco de dados.
+
 ## 1.7.0 (11/12/2026)
 
 - **Fotos do PDV** para documentar o estado geral e as conexões. No cartão do PDV, o ícone de câmera (depois da balança)

@@ -471,5 +471,34 @@ await caso('excluir loja com equipamentos é bloqueado', async () => {
   assert.ok((await chamar(CO, 'GET', '/api/cadastros/lojas')).dados.find(l => l.id === L01.id).ativo, 'loja continua ativa');
 });
 
+await caso('agenda do dia: hoje + atrasados sem confirmação, confirmar e não realizada', async () => {
+  const dia = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const hoje = dia(400);   // data distante: não polui a agenda real de hoje
+  const criar = async (titulo, data) => {
+    const r = await chamar(T, 'POST', '/api/agenda', { titulo, tipo: 'PREVENTIVA', data, loja_id: L01.id });
+    assert.equal(r.status, 200, JSON.stringify(r.dados)); return r.dados.id;
+  };
+  const sufixo = randomUUID().slice(0, 6);
+  const idHoje = await criar('Teste dia hoje ' + sufixo, hoje);
+  const idAtraso = await criar('Teste dia atraso ' + sufixo, dia(397));
+  const idAntigo = await criar('Teste dia antigo ' + sufixo, dia(360));
+  const listar = async () => (await chamar(T, 'GET', `/api/agenda/dia?data=${hoje}`)).dados.map(a => a.id);
+  let ids = await listar();
+  assert.ok(ids.includes(idHoje) && ids.includes(idAtraso), 'hoje e atrasado aparecem');
+  assert.ok(!ids.includes(idAntigo), 'mais de 30 dias não aparece');
+  assert.equal((await chamar(T, 'GET', '/api/agenda/dia?data=ontem')).status, 400);
+  // gerente vê, mas não confirma
+  assert.equal((await chamar(GR, 'POST', `/api/agenda/${idHoje}/situacao`, { situacao: 'CONCLUIDO' })).status, 403);
+  assert.equal((await chamar(T, 'POST', `/api/agenda/${idHoje}/situacao`, { situacao: 'XPTO' })).status, 400);
+  assert.equal((await chamar(T, 'POST', `/api/agenda/${randomUUID()}/situacao`, { situacao: 'CONCLUIDO' })).status, 404);
+  assert.equal((await chamar(T, 'POST', `/api/agenda/${idHoje}/situacao`, { situacao: 'CONCLUIDO' })).status, 200);
+  assert.equal((await chamar(T, 'POST', `/api/agenda/${idAtraso}/situacao`, { situacao: 'CANCELADO' })).status, 200);
+  const doDia = (await chamar(T, 'GET', `/api/agenda/dia?data=${hoje}`)).dados;
+  assert.equal(doDia.find(a => a.id === idHoje)?.situacao, 'CONCLUIDO', 'confirmada continua na lista de hoje');
+  assert.ok(!doDia.some(a => a.id === idAtraso), 'atrasado resolvido sai da lista');
+  // limpeza: tira os agendamentos de teste da agenda
+  for (const id of [idHoje, idAntigo]) await chamar(T, 'POST', `/api/agenda/${id}/situacao`, { situacao: 'CANCELADO' });
+});
+
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);
