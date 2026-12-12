@@ -85,6 +85,34 @@ export function rotasAgenda(r: Router) {
     });
   });
 
+  // Importação de atividades (arquivo texto lido no navegador). Não inclui a que já tem agendamento
+  // na mesma data e com o mesmo horário (início e fim), exceto os cancelados.
+  r.post('/api/agenda/importar', async ({ usuario, body }) => {
+    const u = exigir(usuario, 'agenda.gerir');
+    const { itens } = validar(z.object({ itens: z.array(schema).min(1, 'Nenhuma atividade para importar').max(200, 'No máximo 200 atividades por arquivo') }), body);
+    return tx(u.id, async db => {
+      const criados: { indice: number; id: string }[] = [];
+      const ignorados: { indice: number; motivo: string }[] = [];
+      for (const [indice, item] of itens.entries()) {
+        const { chamado_numero, ...d } = item;
+        const existente = await db.one(
+          `SELECT titulo FROM agendamento WHERE data = $1 AND hora_inicio IS NOT DISTINCT FROM $2::time
+              AND hora_fim IS NOT DISTINCT FROM $3::time AND situacao <> 'CANCELADO' LIMIT 1`,
+          [d.data, d.hora_inicio, d.hora_fim]);
+        if (existente) { ignorados.push({ indice, motivo: `Já existe na agenda: ${existente.titulo}` }); continue; }
+        const chamado_id = await chamadoId(db, chamado_numero);
+        const row = await db.one(
+          `INSERT INTO agendamento (titulo, tipo, data, hora_inicio, hora_fim, loja_id, fornecedor_id, chamado_id, responsavel_id, descricao, situacao, criado_por)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+          [d.titulo, d.tipo, d.data, d.hora_inicio, d.hora_fim, d.loja_id, d.fornecedor_id, chamado_id, d.responsavel_id, d.descricao, d.situacao, u.id]);
+        await registrarEvento(db, { tipo: 'AGENDAMENTO_CRIADO', entidade: 'agendamento', entidadeId: row.id,
+                                    payload: { ...d, chamado_id, origem: 'importacao' }, usuarioId: u.id });
+        criados.push({ indice, id: row.id });
+      }
+      return { criados, ignorados };
+    });
+  });
+
   r.post('/api/agenda', async ({ usuario, body }) => {
     const u = exigir(usuario, 'agenda.gerir');
     const { chamado_numero, ...d } = validar(schema, body);

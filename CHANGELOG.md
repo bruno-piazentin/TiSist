@@ -8,6 +8,21 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.9.0 (12/12/2026)
+
+- **Importar atividades para a agenda** a partir de um arquivo texto (ex.: `agenda.txt`): botão **Importar** na tela
+  Agenda (técnico, coordenador e gestor de TI). Abre a janela do Windows para escolher o arquivo na pasta onde ele está.
+  - Layout: uma linha com a **data** (dd/mm/aaaa); abaixo, cada atividade começa com o **horário e o título**
+    (`08:00 as 17:00 visita a loja 007 - Sabará`) e as linhas seguintes viram a **descrição**.
+  - Reconhece a loja por "loja 007 - Nome" (pelo número do código e pelo nome) e o tipo pelo título (visita, instalação,
+    preventiva, coleta/entrega, reunião). Avisa quando a loja não é encontrada ou o nome não confere.
+  - **Não inclui** atividade com a mesma data e o mesmo horário de um agendamento que já está na agenda
+    (cancelados não contam), nem repetida no próprio arquivo. Importar o mesmo arquivo de novo não duplica nada.
+  - Prévia antes de gravar: dá para corrigir título, loja, tipo, situação e descrição, ou desmarcar atividades.
+    Datas passadas entram como **concluídas**; o responsável é quem importa.
+  - Aceita arquivo salvo em UTF-8 ou no padrão antigo do Bloco de Notas (acentos preservados).
+- Sem mudança no banco de dados.
+
 ## 1.8.1 (11/12/2026)
 
 - Incluir/editar PDV: na escolha dos equipamentos (computador, monitor, impressora, periféricos), as opções passam a

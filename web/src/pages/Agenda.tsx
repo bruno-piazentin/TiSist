@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../api';
 import { Ic } from '../icones';
 import { imprimirAgendaDia } from '../imprimirAgenda';
+import { ImportarAgenda } from './ImportarAgenda';
 import { Campo, Carregando, Link, Modal, Opcoes, Pill, useAcao, useApp, useCarregar, useForm } from '../ui';
 
 export const TIPO_AGENDA: Record<string, { rotulo: string; cor: string }> = {
@@ -42,6 +43,7 @@ export function Agenda() {
   const [loja, setLoja] = useState('');
   const [resp, setResp] = useState('');
   const [modal, setModal] = useState<any>(null);   // {} = novo; registro = editar
+  const [importando, setImportando] = useState(false);
 
   const dias = useMemo(() => diasDaGrade(mesRef.ano, mesRef.mes), [mesRef]);
   const de = isoLocal(dias[0]), ate = isoLocal(dias[41]);
@@ -80,6 +82,7 @@ export function Agenda() {
       <div className="topo">
         <div><div className="migalha">Cadastros</div><h1>Agenda</h1></div>
         <div className="acoes">
+          {podeGerir && <button className="btn" onClick={() => setImportando(true)} title="Importar atividades de um arquivo texto (.txt)"><Ic.baixar tamanho={16} />Importar</button>}
           {podeGerir && <button className="btn primario" onClick={() => setModal({ data: selecionado })}>Novo agendamento</button>}
         </div>
       </div>
@@ -156,6 +159,9 @@ export function Agenda() {
         </div>
       </div>
 
+      {importando && <ImportarAgenda responsaveis={responsaveis.dados ?? []} onFechar={() => setImportando(false)}
+                                      onOk={(data) => { setImportando(false); r.recarregar();
+                                        const d = new Date(data + 'T12:00:00'); setSelecionado(data); setMesRef({ ano: d.getFullYear(), mes: d.getMonth() }); }} />}
       {modal && <FormAgendamento inicial={modal} responsaveis={responsaveis.dados ?? []} somenteLeitura={!podeGerir}
                                   onFechar={() => setModal(null)} onOk={(dataSalva) => { setModal(null); r.recarregar();
                                     const d = new Date(dataSalva + 'T12:00:00'); setSelecionado(dataSalva); setMesRef({ ano: d.getFullYear(), mes: d.getMonth() }); }} />}

@@ -508,3 +508,21 @@ a, button, [role=button], input, select, textarea, label, tr.clicavel { touch-ac
 .pdv-foto-nav:disabled { opacity: .3; cursor: default; }
 .pdv-foto-nav.ant { left: 10px; } .pdv-foto-nav.prox { right: 10px; }
 .pdv-foto-info { margin-top: 10px; }
+
+/* Importar atividades da agenda (arquivo .txt) */
+.imp-exemplo { background: #f6f8f7; border: 1px solid var(--borda); border-radius: 8px; padding: 10px 12px; font-size: 12px; white-space: pre-wrap; margin: 8px 0 0; }
+.imp-lista { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.imp-item { border: 1px solid var(--borda); border-radius: 10px; padding: 12px; background: var(--superficie); }
+.imp-item.existe { background: #f6f7f6; }
+.imp-item.existe .imp-campos { opacity: .6; }
+.imp-item.fora:not(.existe) { border-style: dashed; }
+.imp-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.imp-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.imp-check input { width: 18px; height: 18px; }
+.imp-campos { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.imp-campos label { display: block; min-width: 0; }
+.imp-campos input, .imp-campos select, .imp-campos textarea { width: 100%; }
+.imp-largo { grid-column: 1 / -1; }
+.imp-avisos { list-style: none; margin: 8px 0 0; padding: 0; color: #8a5c0c; font-size: 12.5px; }
+.imp-avisos li { display: flex; align-items: center; gap: 6px; }
+@media (max-width: 700px) { .imp-campos { grid-template-columns: 1fr; } }

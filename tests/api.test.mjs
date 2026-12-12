@@ -500,5 +500,28 @@ await caso('agenda do dia: hoje + atrasados sem confirmação, confirmar e não 
   for (const id of [idHoje, idAntigo]) await chamar(T, 'POST', `/api/agenda/${id}/situacao`, { situacao: 'CANCELADO' });
 });
 
+await caso('importar agenda: inclui, não repete data e horário já agendados, permissões', async () => {
+  const d = new Date(); d.setDate(d.getDate() + 500); const data = d.toISOString().slice(0, 10);
+  const sufixo = randomUUID().slice(0, 6);
+  const item = (titulo, hi, hf) => ({ titulo: titulo + ' ' + sufixo, tipo: 'VISITA_TECNICA', data, hora_inicio: hi, hora_fim: hf, loja_id: L01.id, descricao: 'linha 1\nlinha 2', situacao: 'CONCLUIDO' });
+  assert.equal((await chamar(GR, 'POST', '/api/agenda/importar', { itens: [item('Imp A', '08:00', '17:00')] })).status, 403);
+  assert.equal((await chamar(T, 'POST', '/api/agenda/importar', { itens: [] })).status, 400);
+  const r1 = await chamar(T, 'POST', '/api/agenda/importar', { itens: [item('Imp A', '08:00', '17:00'), item('Imp B', '14:00', '17:00'), item('Imp C', '14:00', '17:00')] });
+  assert.equal(r1.status, 200, JSON.stringify(r1.dados));
+  assert.equal(r1.dados.criados.length, 2); assert.deepEqual(r1.dados.ignorados.map(x => x.indice), [2], 'repetida no mesmo envio é ignorada');
+  // reimportar o mesmo arquivo não duplica
+  const r2 = await chamar(T, 'POST', '/api/agenda/importar', { itens: [item('Imp A', '08:00', '17:00'), item('Imp D', '18:00', null)] });
+  assert.equal(r2.dados.criados.length, 1); assert.match(r2.dados.ignorados[0].motivo, /Já existe na agenda/);
+  const lista = (await chamar(T, 'GET', `/api/agenda?de=${data}&ate=${data}`)).dados.filter(a => a.titulo.endsWith(sufixo));
+  assert.equal(lista.length, 3);
+  const a = lista.find(x => x.titulo.startsWith('Imp A'));
+  assert.equal(a.situacao, 'CONCLUIDO'); assert.equal(a.loja_id, L01.id); assert.equal(a.descricao, 'linha 1\nlinha 2');
+  // cancelado libera o horário
+  for (const x of lista) await chamar(T, 'POST', `/api/agenda/${x.id}/situacao`, { situacao: 'CANCELADO' });
+  const r3 = await chamar(T, 'POST', '/api/agenda/importar', { itens: [item('Imp E', '08:00', '17:00')] });
+  assert.equal(r3.dados.criados.length, 1, 'horário de agendamento cancelado pode ser usado');
+  await chamar(T, 'POST', `/api/agenda/${r3.dados.criados[0].id}/situacao`, { situacao: 'CANCELADO' });
+});
+
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);
