@@ -543,5 +543,28 @@ await caso('importar agenda: inclui, não repete data e horário já agendados, 
   await chamar(T, 'POST', `/api/agenda/${r3.dados.criados[0].id}/situacao`, { situacao: 'CANCELADO' });
 });
 
+await caso('pesquisa na agenda: acha o texto no título e na descrição, em qualquer data, sem acento', async () => {
+  const marca = 'zq' + randomUUID().slice(0, 6);   // palavra única para não pegar dados de outros testes
+  const dia = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const criar = async (titulo, descricao, n) => {
+    const r = await chamar(T, 'POST', '/api/agenda', { titulo, tipo: 'OUTRO', data: dia(n), descricao });
+    assert.equal(r.status, 200, JSON.stringify(r.dados)); return r.dados.id;
+  };
+  const ids = [
+    await criar(`Troca de versão ${marca}`, null, -700),                        // passado distante, no título
+    await criar(`Visita loja ${marca}`, 'Realizada a TROCA DE VERSAO do PDV 107', 600), // futuro, na descrição, sem acento
+    await criar(`Instalação ${marca}`, 'Troca do monitor', 10),                // não tem "versão"
+  ];
+  await chamar(T, 'POST', `/api/agenda/${ids[1]}/situacao`, { situacao: 'CANCELADO' });
+  const r = await chamar(GR, 'GET', '/api/agenda/buscar?q=' + encodeURIComponent(`troca de versão ${marca}`));
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+  assert.deepEqual(r.dados.map(a => a.id), [ids[1], ids[0]], 'traz título e descrição, inclusive cancelado, da mais recente para a mais antiga');
+  const so = (await chamar(T, 'GET', '/api/agenda/buscar?q=' + marca)).dados;
+  assert.equal(so.length, 3);
+  assert.equal((await chamar(T, 'GET', '/api/agenda/buscar?q=a')).status, 400, 'mínimo de 2 letras');
+  assert.equal((await chamar(T, 'GET', '/api/agenda/buscar?q=' + encodeURIComponent('100%_' + marca))).dados.length, 0, '% e _ são texto, não curinga');
+  for (const id of ids) await chamar(T, 'POST', `/api/agenda/${id}/situacao`, { situacao: 'CANCELADO' });
+});
+
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

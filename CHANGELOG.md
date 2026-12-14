@@ -8,6 +8,17 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.10.0 (14/12/2026)
+
+- **Pesquisa na agenda**: campo "Pesquisar na agenda" na tela Agenda. Digite, por exemplo, `troca de versão` e veja
+  **todas as datas** em que isso foi registrado, da mais recente para a mais antiga.
+  - Procura no título, na descrição, na loja, no responsável, no fornecedor e no nº do chamado.
+  - Não diferencia acentos nem maiúsculas ("TROCA DE VERSAO" acha "troca de versão"). Cada palavra precisa aparecer
+    na atividade; palavras curtas como "de" e "a" são ignoradas.
+  - Busca em todo o período, todas as lojas, todos os responsáveis e todas as situações (inclusive canceladas).
+  - O texto encontrado aparece destacado. Clicar na data leva ao dia no calendário; clicar na atividade abre os detalhes.
+- Sem mudança no banco de dados.
+
 ## 1.9.1 (14/12/2026)
 
 - **Correção do número de série** na tela Editar equipamento: o campo agora aparece e pode ser alterado por

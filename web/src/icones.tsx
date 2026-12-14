@@ -44,6 +44,7 @@ export const Ic = {
   sino: (p: P) => <Svg {...p}><path d="M6 9a6 6 0 0 1 12 0c0 4.5 1.5 6.5 2.5 7.5h-17C4.5 15.5 6 13.5 6 9z" /><path d="M10 20a2.2 2.2 0 0 0 4 0" /></Svg>,
   atualizar: (p: P) => <Svg {...p}><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" /><path d="M4 4v4h4" /><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16" /><path d="M20 20v-4h-4" /></Svg>,
   mais: (p: P) => <Svg {...p}><path d="M12 5v14M5 12h14" /></Svg>,
+  busca: (p: P) => <Svg {...p}><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></Svg>,
   semNuvem: (p: P) => <Svg {...p}><path d="M3 3l18 18" /><path d="M8.5 6.4A6 6 0 0 1 18 9.5a4 4 0 0 1 2.2 7.4M17 18H7a4.5 4.5 0 0 1-1.4-8.8" /></Svg>,
 };
 export type Icone = (p: P) => ReactElement;

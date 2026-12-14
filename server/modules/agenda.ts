@@ -36,6 +36,17 @@ const SELECT = `
     LEFT JOIN usuario r ON r.id = a.responsavel_id
     JOIN usuario cr ON cr.id = a.criado_por`;
 
+/** Expressão SQL em minúsculas e sem acentos (o banco não tem a extensão unaccent). */
+const semAcento = (expr: string) =>
+  `translate(lower(${expr}), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn')`;
+
+/** Palavras da pesquisa, sem acentos; descarta as curtas ("de", "a") quando há outras. */
+export function palavrasBusca(q: string): string[] {
+  const todas = q.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/\s+/).filter(Boolean);
+  const uteis = todas.filter(p => p.length >= 3 || /^\d+$/.test(p));
+  return [...new Set(uteis.length ? uteis : todas)].slice(0, 8);
+}
+
 /** Converte o nº do chamado (visível ao usuário pelo RLS) em id. */
 async function chamadoId(db: any, numero: number | null) {
   if (!numero) return null;
@@ -51,6 +62,19 @@ export function rotasAgenda(r: Router) {
     const { de, ate } = validar(z.object({ de: dia, ate: dia }), Object.fromEntries(query));
     return tx(u.id, db => db.query(`${SELECT} WHERE a.data BETWEEN $1 AND $2
       ORDER BY a.data, a.hora_inicio NULLS FIRST, a.titulo`, [de, ate]));
+  });
+
+  // Pesquisa por texto em toda a agenda (ex.: "troca de versão"): cada palavra precisa aparecer no título,
+  // na descrição, na loja, no responsável, no fornecedor ou no nº do chamado. Ignora acentos e maiúsculas.
+  r.get('/api/agenda/buscar', async ({ usuario, query }) => {
+    const u = exigir(usuario);
+    const { q } = validar(z.object({ q: z.string().trim().min(2, 'Digite ao menos 2 letras').max(100) }), Object.fromEntries(query));
+    const palavras = palavrasBusca(q);
+    const texto = semAcento(`concat_ws(' ', a.titulo, a.descricao, l.codigo, l.nome_fantasia, r.nome, f.razao_social, c.numero::text)`);
+    const cond = palavras.map((_, i) => `${texto} LIKE $${i + 1}`).join(' AND ');
+    return tx(u.id, db => db.query(`${SELECT} WHERE ${cond}
+      ORDER BY a.data DESC, a.hora_inicio NULLS FIRST, a.titulo LIMIT 2000`,
+      palavras.map(p => '%' + p.replace(/[\\%_]/g, m => '\\' + m) + '%')));
   });
 
   // Pessoas que podem ser responsáveis por um agendamento (equipe de TI ativa)

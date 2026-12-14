@@ -1,5 +1,5 @@
 // Agenda: calendário mensal; clicar no dia mostra os agendamentos daquela data e permite criar um novo.
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import { Ic } from '../icones';
 import { imprimirAgendaDia } from '../imprimirAgenda';
@@ -44,6 +44,9 @@ export function Agenda() {
   const [resp, setResp] = useState('');
   const [modal, setModal] = useState<any>(null);   // {} = novo; registro = editar
   const [importando, setImportando] = useState(false);
+  const [termo, setTermo] = useState('');      // o que está digitado
+  const [busca, setBusca] = useState('');      // pesquisa em exibição
+  const [versao, setVersao] = useState(0);     // recarrega a pesquisa depois de salvar
 
   const dias = useMemo(() => diasDaGrade(mesRef.ano, mesRef.mes), [mesRef]);
   const de = isoLocal(dias[0]), ate = isoLocal(dias[41]);
@@ -66,6 +69,13 @@ export function Agenda() {
     setSelecionado(isoLocal(d));
     if (d.getMonth() !== mesRef.mes) setMesRef({ ano: d.getFullYear(), mes: d.getMonth() });
   };
+  const irPara = (iso: string) => {
+    const d = new Date(iso + 'T12:00:00');
+    setSelecionado(iso); setMesRef({ ano: d.getFullYear(), mes: d.getMonth() });
+    document.querySelector('.agenda')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const pesquisar = (e: FormEvent) => { e.preventDefault(); setBusca(termo.trim()); };
+  const limparBusca = () => { setTermo(''); setBusca(''); };
   const doDia = porDia[selecionado] ?? [];
   const podeGerir = pode('agenda.gerir');
   const imprimir = () => {
@@ -93,7 +103,14 @@ export function Agenda() {
           <option value="EU">Meus agendamentos</option>
           {(responsaveis.dados ?? []).map((p: any) => <option key={p.id} value={p.id}>{p.nome}</option>)}
         </select>
+        <form className="busca-agenda" role="search" onSubmit={pesquisar}>
+          <input type="search" aria-label="Pesquisar na agenda" placeholder="Pesquisar na agenda (ex.: troca de versão)" value={termo}
+                 onChange={e => { setTermo(e.target.value); if (!e.target.value) setBusca(''); }} />
+          <button className="btn" type="submit" disabled={termo.trim().length < 2}><Ic.busca tamanho={16} />Pesquisar</button>
+        </form>
       </div>
+
+      {busca && <ResultadoBusca busca={busca} versao={versao} onLimpar={limparBusca} onIrPara={irPara} onAbrir={setModal} />}
 
       <div className="agenda">
         <div className="card calendario">
@@ -163,9 +180,94 @@ export function Agenda() {
                                       onOk={(data) => { setImportando(false); r.recarregar();
                                         const d = new Date(data + 'T12:00:00'); setSelecionado(data); setMesRef({ ano: d.getFullYear(), mes: d.getMonth() }); }} />}
       {modal && <FormAgendamento inicial={modal} responsaveis={responsaveis.dados ?? []} somenteLeitura={!podeGerir}
-                                  onFechar={() => setModal(null)} onOk={(dataSalva) => { setModal(null); r.recarregar();
+                                  onFechar={() => setModal(null)} onOk={(dataSalva) => { setModal(null); r.recarregar(); setVersao(x => x + 1);
                                     const d = new Date(dataSalva + 'T12:00:00'); setSelecionado(dataSalva); setMesRef({ ano: d.getFullYear(), mes: d.getMonth() }); }} />}
     </>
+  );
+}
+
+// ======================= PESQUISA =======================
+const LIMITE_BUSCA = 2000;   // igual ao LIMIT do servidor
+const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/** Mesmas regras do servidor: ignora palavras curtas ("de", "a") quando há outras. */
+function palavrasBusca(q: string) {
+  const todas = semAcento(q).split(/\s+/).filter(Boolean);
+  const uteis = todas.filter(p => p.length >= 3 || /^\d+$/.test(p));
+  return [...new Set(uteis.length ? uteis : todas)];
+}
+
+/** Destaca as palavras pesquisadas (comparação sem acento, preservando o texto original). */
+function Destaque({ texto, palavras }: { texto: string; palavras: string[] }) {
+  const chars = [...texto];
+  const norm = chars.map(c => semAcento(c).charAt(0) || c).join('');
+  const marca = new Array(chars.length).fill(false);
+  for (const p of palavras) {
+    for (let i = norm.indexOf(p); i >= 0; i = norm.indexOf(p, i + 1)) for (let k = i; k < i + p.length; k++) marca[k] = true;
+  }
+  const partes: { t: string; m: boolean }[] = [];
+  chars.forEach((c, i) => { const u = partes[partes.length - 1]; if (u && u.m === marca[i]) u.t += c; else partes.push({ t: c, m: marca[i] }); });
+  return <>{partes.map((p, i) => p.m ? <mark key={i}>{p.t}</mark> : p.t)}</>;
+}
+
+function ResultadoBusca({ busca, versao, onLimpar, onIrPara, onAbrir }: {
+  busca: string; versao: number; onLimpar: () => void; onIrPara: (iso: string) => void; onAbrir: (a: any) => void;
+}) {
+  const r = useCarregar(() => api('GET', '/api/agenda/buscar?q=' + encodeURIComponent(busca)), [busca, versao]);
+  const palavras = useMemo(() => palavrasBusca(busca), [busca]);
+  const grupos = useMemo(() => {
+    const m = new Map<string, any[]>();
+    for (const a of r.dados ?? []) { if (!m.has(a.data)) m.set(a.data, []); m.get(a.data)!.push(a); }
+    return [...m.entries()];
+  }, [r.dados]);
+  // Da descrição, mostra as linhas que contêm o pesquisado (ou a primeira linha)
+  const trecho = (d: string | null) => {
+    if (!d) return [];
+    const linhas = d.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const comTermo = linhas.filter(l => palavras.some(p => semAcento(l).includes(p)));
+    return (comTermo.length ? comTermo : linhas).slice(0, 3);
+  };
+  const total = r.dados?.length ?? 0;
+
+  return (
+    <div className="card busca-resultado" aria-live="polite">
+      <div className="card-topo">
+        <h2>Pesquisa: “{busca}”</h2>
+        <button className="btn pequeno" onClick={onLimpar}>Limpar pesquisa</button>
+      </div>
+      <Carregando {...r}>{() => <>
+        <div className="muted small" style={{ marginBottom: 10 }}>
+          {total === 0 ? 'Nada encontrado na agenda com esse texto.'
+            : `${total} atividade(s) em ${grupos.length} data(s), da mais recente para a mais antiga. Inclui todas as lojas, responsáveis e situações.`}
+          {total >= LIMITE_BUSCA && <strong> Mostrando as {LIMITE_BUSCA} mais recentes: refine a pesquisa para ver as demais.</strong>}
+        </div>
+        {grupos.map(([data, itens]) => (
+          <section key={data} className="br-dia">
+            <button className="br-data" onClick={() => onIrPara(data)} title="Ver este dia no calendário">{dataLonga(data)}</button>
+            <ul className="lista-agenda">
+              {itens.map(a => (
+                <li key={a.id} className={a.situacao === 'CANCELADO' ? 'cancelado' : ''}>
+                  <button onClick={() => onAbrir(a)}>
+                    <div className="la-hora">{horario(a)}</div>
+                    <div className="la-corpo">
+                      <strong><Destaque texto={a.titulo} palavras={palavras} /></strong>
+                      <div className="la-meta">
+                        <Pill mapa={TIPO_AGENDA} valor={a.tipo} />
+                        {a.situacao !== 'AGENDADO' && <Pill mapa={SITUACAO_AGENDA} valor={a.situacao} />}
+                      </div>
+                      {trecho(a.descricao).map((l, i) => <div key={i} className="br-trecho"><Destaque texto={l} palavras={palavras} /></div>)}
+                      <div className="muted small">
+                        <Destaque palavras={palavras} texto={[a.loja_codigo && `${a.loja_codigo} – ${a.loja_nome}`, a.responsavel && `Resp.: ${a.responsavel}`, a.fornecedor,
+                          a.chamado_numero && `Chamado nº ${a.chamado_numero}`].filter(Boolean).join(' · ')} />
+                      </div>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </>}</Carregando>
+    </div>
   );
 }
 
