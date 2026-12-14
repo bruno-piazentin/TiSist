@@ -478,13 +478,26 @@ function SolicitarBaixa({ e, onFechar, onOk }: { e: any; onFechar: () => void; o
 }
 
 function EditarEquipamento({ e, onFechar, onOk }: { e: any; onFechar: () => void; onOk: () => void }) {
-  const { ref, avisar } = useApp();
+  const { ref, avisar, pode } = useApp();
+  const podeSerie = pode('equipamento.serie');
   const campos = ['descricao', 'cor', 'departamento_id', 'patrimonio', 'data_aquisicao', 'nota_fiscal', 'valor_aquisicao', 'garantia_inicio', 'garantia_fim', 'setor_instalacao', 'ponto_instalacao', 'responsavel_uso', 'ip', 'mac', 'hostname', 'firmware_versao'];
-  const { v, set } = useForm<any>(Object.fromEntries(campos.map(c => [c, e[c] ?? ''])));
+  const { v, set } = useForm<any>({ ...Object.fromEntries(campos.map(c => [c, e[c] ?? ''])), numero_serie: e.numero_serie ?? '' });
   const acao = useAcao();
   const salvar = async () => {
-    const corpo = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === '' ? null : x]));
-    if (await acao.executar(() => api('PUT', '/api/equipamentos/' + e.id, corpo))) { avisar('Dados atualizados'); onOk(); onFechar(); }
+    const { numero_serie, ...resto } = v;
+    const corpo: any = Object.fromEntries(Object.entries(resto).map(([k, x]) => [k, x === '' ? null : x]));
+    if (podeSerie && String(numero_serie).trim() !== e.numero_serie) {
+      if (!String(numero_serie).trim()) { acao.setErro('Número de série não pode ficar vazio'); return; }
+      corpo.numero_serie = String(numero_serie).trim();
+    }
+    const ok = await acao.executar(async () => {
+      try { return await api('PUT', '/api/equipamentos/' + e.id, corpo); }
+      catch (x: any) {
+        if (x instanceof ErroApi && x.detalhes?.codigo === 'SERIE_OUTRO_MODELO' && confirm(x.message)) return api('PUT', '/api/equipamentos/' + e.id, { ...corpo, confirmar_serie_outro_modelo: true });
+        throw x;
+      }
+    });
+    if (ok) { avisar('Dados atualizados'); onOk(); onFechar(); }
   };
   const texto = (c: string, r: string, tipo = 'text') => <Campo rotulo={r}><input type={tipo} value={v[c]} onChange={set(c)} /></Campo>;
   return (
@@ -492,7 +505,12 @@ function EditarEquipamento({ e, onFechar, onOk }: { e: any; onFechar: () => void
       {acao.erro && <div className="aviso erro" role="alert">{acao.erro}</div>}
       <div className="aviso info">Loja, status e localização mudam só por movimentação. Toda alteração fica no histórico com valor anterior e novo.</div>
       <div className="campos">
-        {texto('descricao', 'Descrição')}{texto('cor', 'Cor')}
+        {texto('descricao', 'Descrição')}
+        <Campo rotulo="Número de série">
+          <input className="mono" value={v.numero_serie} onChange={set('numero_serie')} disabled={!podeSerie} maxLength={80}
+                 title={podeSerie ? (e.serie_gerada ? 'Hoje é código interno: informe a série real' : 'A troca fica registrada no histórico') : 'Só Gestor de TI ou Coordenador alteram a série'} />
+        </Campo>
+        {texto('cor', 'Cor')}
         <Campo rotulo="Departamento"><Opcoes itens={ref.departamentos} valor={v.departamento_id} onChange={set('departamento_id')} rotulo={d => d.nome} vazio={false} /></Campo>
         {texto('patrimonio', 'Patrimônio')}{texto('data_aquisicao', 'Aquisição', 'date')}{texto('nota_fiscal', 'Nota fiscal')}{texto('valor_aquisicao', 'Valor (R$)', 'number')}
         {texto('garantia_inicio', 'Início garantia', 'date')}{texto('garantia_fim', 'Fim garantia', 'date')}{texto('setor_instalacao', 'Setor')}{texto('ponto_instalacao', 'Ponto')}

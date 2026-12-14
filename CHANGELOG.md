@@ -8,6 +8,16 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.9.1 (14/12/2026)
+
+- **Correção do número de série** na tela Editar equipamento: o campo agora aparece e pode ser alterado por
+  **Gestor de TI e Coordenador** (para os demais perfis fica visível, mas bloqueado).
+  - Não aceita série vazia nem série já usada em outro equipamento do mesmo modelo; se a série existir em outro
+    modelo, pede confirmação (como no cadastro).
+  - Equipamento com código interno (`INT-…`) que recebe a série real deixa de ser marcado como "código interno".
+  - A troca fica no histórico do equipamento com a série anterior, a nova e quem alterou.
+- Sem mudança no banco de dados.
+
 ## 1.9.0 (12/12/2026)
 
 - **Importar atividades para a agenda** a partir de um arquivo texto (ex.: `agenda.txt`): botão **Importar** na tela

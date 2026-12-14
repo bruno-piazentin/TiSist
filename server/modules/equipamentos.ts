@@ -200,13 +200,31 @@ export function rotasEquipamentos(r: Router) {
 
   r.put('/api/equipamentos/:id', async ({ usuario, params, body }) => {
     const u = exigir(usuario, 'equipamento.gerir');
+    validar(uuid, params.id);
     const d = validar(z.object(camposEditaveis).partial(), body) as Record<string, unknown>;
+    const s = validar(z.object({
+      numero_serie: z.string().trim().min(1, 'Número de série não pode ficar vazio').max(80).optional(),
+      confirmar_serie_outro_modelo: z.boolean().default(false),
+    }), body);
     const cols = Object.keys(camposEditaveis).filter(c => c in d);
-    if (!cols.length) return { id: params.id };
     return tx(u.id, async db => {
-      const r2 = await db.query(`UPDATE equipamento SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING id`,
-                                [params.id, ...cols.map(c => d[c])]);
-      if (!r2.length) throw new HttpError(404, 'Equipamento não encontrado ou sem acesso');
+      const atual = await db.one('SELECT numero_serie, produto_id FROM equipamento WHERE id = $1', [params.id]);
+      if (!atual) throw new HttpError(404, 'Equipamento não encontrado ou sem acesso');
+      const novaSerie = s.numero_serie !== undefined && s.numero_serie !== atual.numero_serie ? s.numero_serie : null;
+      if (novaSerie) {
+        if (!pode(u, 'equipamento.serie')) throw new HttpError(403, 'Só Gestor de TI ou Coordenador podem alterar o número de série');
+        const mesmo = await db.one('SELECT id FROM equipamento WHERE numero_serie = $1 AND produto_id = $2 AND id <> $3', [novaSerie, atual.produto_id, params.id]);
+        if (mesmo) throw new HttpError(409, 'Já existe outro equipamento deste modelo com esta série');
+        const outro = await db.one('SELECT p.modelo FROM equipamento e JOIN produto p ON p.id = e.produto_id WHERE e.numero_serie = $1 AND e.produto_id <> $2 LIMIT 1', [novaSerie, atual.produto_id]);
+        if (outro && !s.confirmar_serie_outro_modelo) {
+          throw new HttpError(409, `Série já cadastrada no modelo ${outro.modelo}. Confirme para continuar.`, { codigo: 'SERIE_OUTRO_MODELO' });
+        }
+      }
+      const sets = cols.map((c, i) => `${c} = $${i + 2}`);
+      const valores = cols.map(c => d[c]);
+      if (novaSerie) { sets.push(`numero_serie = $${valores.length + 2}`, 'serie_gerada = false'); valores.push(novaSerie); }
+      if (!sets.length) return { id: params.id };
+      await db.query(`UPDATE equipamento SET ${sets.join(', ')} WHERE id = $1`, [params.id, ...valores]);
       return { id: params.id };
     });
   });

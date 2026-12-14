@@ -75,6 +75,26 @@ await caso('cor é opcional (vazia vira nula)', async () => {
   const det = await chamar(T, 'GET', '/api/equipamentos/' + r.dados.id);
   assert.equal(det.status, 200); assert.equal(det.dados.cor, null);
 });
+await caso('número de série: só gestor/coordenador alteram, sem duplicar e sem vazio', async () => {
+  const sufixo = Date.now();
+  const novo = await chamar(T, 'POST', '/api/equipamentos', { descricao: 'Leitor série depois', produto_id: ref.produtos.find(p => p.modelo === 'LM-2D').id,
+    loja_id: L01.id, departamento_id: caixa.id });
+  assert.equal(novo.status, 200); const id = novo.dados.id;
+  assert.equal((await chamar(T, 'PUT', '/api/equipamentos/' + id, { numero_serie: 'TEC-' + sufixo })).status, 403, 'técnico não altera série');
+  assert.equal((await chamar(T, 'PUT', '/api/equipamentos/' + id, { numero_serie: novo.dados.numero_serie, cor: 'Branco' })).status, 200, 'técnico salva outros campos com a mesma série');
+  assert.equal((await chamar(G, 'PUT', '/api/equipamentos/' + id, { numero_serie: '  ' })).status, 400, 'série vazia');
+  // série já usada em outro modelo (PDV-A10): pede confirmação
+  const r1 = await chamar(G, 'PUT', '/api/equipamentos/' + id, { numero_serie: equip.numero_serie });
+  assert.equal(r1.status, 409); assert.equal(r1.dados.detalhes?.codigo, 'SERIE_OUTRO_MODELO', JSON.stringify(r1.dados));
+  const r2 = await chamar(CO, 'PUT', '/api/equipamentos/' + id, { numero_serie: 'REAL-' + sufixo });
+  assert.equal(r2.status, 200, JSON.stringify(r2.dados));
+  const det = (await chamar(T, 'GET', '/api/equipamentos/' + id)).dados;
+  assert.equal(det.numero_serie, 'REAL-' + sufixo); assert.equal(det.serie_gerada, false); assert.equal(det.cor, 'Branco');
+  // mesma série em outro equipamento do mesmo modelo é bloqueada
+  const outro = await chamar(T, 'POST', '/api/equipamentos', { descricao: 'Leitor 2', produto_id: ref.produtos.find(p => p.modelo === 'LM-2D').id,
+    loja_id: L01.id, departamento_id: caixa.id });
+  assert.equal((await chamar(G, 'PUT', '/api/equipamentos/' + outro.dados.id, { numero_serie: 'REAL-' + sufixo, confirmar_serie_outro_modelo: true })).status, 409);
+});
 await caso('loja vazia é recusada', async () => {
   const r = await chamar(T, 'POST', '/api/equipamentos', { descricao: 'Sem loja', produto_id: pdv.id, cor: 'Preto', departamento_id: caixa.id });
   assert.equal(r.status, 400);

@@ -46,6 +46,7 @@ const PERMISSOES = {
   'cadastro.gerir':      ['ADMIN', 'GESTOR_TI', 'COORDENADOR'],
   'fornecedor.gerir':    ['ADMIN', 'GESTOR_TI', 'COORDENADOR', 'COMPRAS'],
   'equipamento.gerir':   ['ADMIN', 'GESTOR_TI', 'COORDENADOR', 'TECNICO'],
+  'equipamento.serie':   ['GESTOR_TI', 'COORDENADOR'],   // corrigir o número de série já cadastrado
   'chamado.abrir':       ['GESTOR_TI', 'COORDENADOR', 'TECNICO', 'GERENTE_LOJA'],
   'chamado.tratar':      ['GESTOR_TI', 'COORDENADOR', 'TECNICO'],
   'movimentar':          ['GESTOR_TI', 'COORDENADOR', 'TECNICO', 'GERENTE_LOJA'],
