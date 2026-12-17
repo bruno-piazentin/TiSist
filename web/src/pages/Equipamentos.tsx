@@ -330,15 +330,15 @@ function destinoDe(ref_: any, valor: string) {
   return { destino_tipo: unidade?.tipo === 'CD' ? 'CD' : 'LOJA', loja_destino_id: id, fornecedor_destino_id: null };
 }
 
-/** Destinatário do trânsito: fornecedor homologado ou outra unidade da rede. */
-function Destinatario({ e, ref_, valor, onChange }: { e: any; ref_: any; valor: string; onChange: (v: any) => void }) {
+/** Destinatário do trânsito: fornecedor homologado ou outra unidade da rede (ou só fornecedores). */
+function Destinatario({ e, ref_, valor, onChange, soFornecedor }: { e: any; ref_: any; valor: string; onChange: (v: any) => void; soFornecedor?: boolean }) {
   const fornecedores = ref_.fornecedores.filter((f: any) => f.homologado && emUso(f));
   const unidades = ref_.lojas.filter((l: any) => emUso(l) && (e.local_tipo === 'FORNECEDOR' || l.id !== e.local_loja_id));
   return (
     <select value={valor} onChange={onChange} required>
       <option value="">Selecione…</option>
       <optgroup label="Fornecedores">{fornecedores.map((f: any) => <option key={f.id} value={'F:' + f.id}>{f.razao_social}</option>)}</optgroup>
-      <optgroup label="Unidades">{unidades.map((l: any) => <option key={l.id} value={'L:' + l.id}>{l.codigo} – {l.nome_fantasia}</option>)}</optgroup>
+      {!soFornecedor && <optgroup label="Unidades">{unidades.map((l: any) => <option key={l.id} value={'L:' + l.id}>{l.codigo} – {l.nome_fantasia}</option>)}</optgroup>}
     </select>
   );
 }
@@ -386,7 +386,7 @@ function Movimentar({ e, transicoes, ref_, onFechar, onOk }: { e: any; transicoe
 function AbrirChamado({ e, onFechar, onOk }: { e: any; onFechar: () => void; onOk: () => void }) {
   const { ref, avisar, pode, usuario } = useApp();
   const { v, set } = useForm<any>({ relato: '', categoria_falha_relatada_id: '', prioridade: 'MEDIA', tipo: 'CORRETIVA', resolvido_remoto: false,
-                                    movimentacao: 'MANTER', destinatario: '', documento: '', motivo_mov: '' });
+                                    movimentacao: 'LOCAL', destinatario: '', documento: '', motivo_mov: '' });
   const acao = useAcao();
   const [resultado, setResultado] = useState<any>(null);
   // Categorias ativas do grupo do equipamento (+ genéricas). Se o grupo não tem nenhuma categoria própria,
@@ -401,17 +401,23 @@ function AbrirChamado({ e, onFechar, onOk }: { e: any; onFechar: () => void; onO
   const statusEfetivo = v.tipo === 'CORRETIVA' && !v.resolvido_remoto && e.status === 'ATIVO' ? 'AGUARDANDO_ORCAMENTO' : e.status;
   const matrizPermite = (ref.transicoes ?? []).some((t: any) => t.de === statusEfetivo && t.para === 'TRANSITO');
   const perfilMovimenta = pode('movimentar') && usuario.perfil !== 'GERENTE_LOJA';
-  const podeMovimentar = perfilMovimenta && !v.resolvido_remoto && matrizPermite;
-  const emTransito = podeMovimentar && v.movimentacao === 'TRANSITO';
-  const faltaTransito = emTransito && (!v.destinatario || !v.documento.trim());
+  // "Manter no local" e "Laboratório TI" não mudam o status; os envios dependem da matriz (status -> Trânsito)
+  const mostraMovimentacao = perfilMovimenta && !v.resolvido_remoto;
+  const opcoesMov = [['LOCAL', 'Manter no local'], ['LAB_TI', 'Laboratório TI'],
+    ...(matrizPermite ? [['EXTERNA', 'Manutenção externa (enviar ao fornecedor)'], ['TRANSITO', 'Enviar em trânsito ao destinatário']] : [])];
+  const movimentacao = mostraMovimentacao && opcoesMov.some(o => o[0] === v.movimentacao) ? v.movimentacao : 'LOCAL';
+  const emTransito = mostraMovimentacao && (movimentacao === 'TRANSITO' || movimentacao === 'EXTERNA');
+  const faltaTransito = emTransito && (!v.destinatario || !v.documento.trim() || (movimentacao === 'EXTERNA' && !v.destinatario.startsWith('F:')));
   const enviar = async () => {
-    const { movimentacao, destinatario, documento, motivo_mov, ...dados } = v;
+    const { movimentacao: _m, destinatario, documento, motivo_mov, ...dados } = v;
     const transito = emTransito ? { ...destinoDe(ref, destinatario), documento: documento.trim(), motivo: motivo_mov || null } : null;
-    const r = await acao.executar(() => acaoOffline('ABRIR_CHAMADO', { equipamento_id: e.id, ...dados, categoria_falha_relatada_id: v.categoria_falha_relatada_id || null, transito },
-      `Chamado: ${e.descricao} – ${v.relato.slice(0, 60)}${transito ? ' (envio em trânsito)' : ''}`));
+    const r = await acao.executar(() => acaoOffline('ABRIR_CHAMADO', { equipamento_id: e.id, ...dados, categoria_falha_relatada_id: v.categoria_falha_relatada_id || null,
+      local_atendimento: v.resolvido_remoto ? 'LOCAL' : movimentacao, transito },
+      `Chamado: ${e.descricao} – ${v.relato.slice(0, 60)}${transito ? ' (envio em trânsito)' : movimentacao === 'LAB_TI' ? ' (Laboratório TI)' : ''}`));
     if (!r) return;
     if (r.enfileirado) { avisar('Sem conexão: chamado guardado na fila offline', 'info'); onOk(); onFechar(); return; }
-    avisar(`Chamado nº ${r.resultado.numero} aberto` + (transito ? ' e equipamento enviado em trânsito' : '')); setResultado(r.resultado); onOk();
+    avisar(`Chamado nº ${r.resultado.numero} aberto` + (movimentacao === 'EXTERNA' && transito ? ' e equipamento enviado ao fornecedor'
+      : transito ? ' e equipamento enviado em trânsito' : movimentacao === 'LAB_TI' ? ' (Laboratório TI)' : '')); setResultado(r.resultado); onOk();
   };
   if (resultado) return (
     <Modal titulo={`Chamado nº ${resultado.numero} aberto`} onFechar={onFechar} rodape={<><Link para={'/chamados/' + resultado.id} className="btn">Ver chamado</Link><button className="btn primario" onClick={onFechar}>Fechar</button></>}>
@@ -435,25 +441,28 @@ function AbrirChamado({ e, onFechar, onOk }: { e: any; onFechar: () => void; onO
         <Campo rotulo="Relato do problema" obrigatorio largo><textarea value={v.relato} onChange={set('relato')} placeholder="O que aconteceu, desde quando, o que já foi tentado" autoFocus /></Campo>
       </div>
       <label className="check" style={{ marginTop: 12 }}><input type="checkbox" checked={v.resolvido_remoto} onChange={set('resolvido_remoto')} /> Resolvido no diagnóstico remoto (registra o chamado e mantém o equipamento ativo)</label>
-      {podeMovimentar && <>
+      {mostraMovimentacao && <>
         <h3 style={{ marginTop: 18 }}>Movimentação</h3>
         <div className="campos">
           <Campo rotulo="O que fazer com o equipamento" largo>
-            <select value={v.movimentacao} onChange={set('movimentacao')}>
-              <option value="MANTER">Manter no local</option>
-              <option value="TRANSITO">Enviar em trânsito ao destinatário</option>
+            <select value={movimentacao} onChange={ev => { set('movimentacao')(ev); if (ev.target.value === 'EXTERNA' && !v.destinatario.startsWith('F:')) set('destinatario')(''); }}>
+              {opcoesMov.map(([k, r]) => <option key={k} value={k}>{r}</option>)}
             </select>
           </Campo>
+          {movimentacao === 'LAB_TI' && <div className="aviso info" style={{ gridColumn: '1 / -1', margin: 0 }}>
+            O chamado fica registrado como atendido no Laboratório TI. O local e o status do equipamento não mudam.</div>}
           {emTransito && <>
             <Campo rotulo="Sai de"><input disabled value={localAtual(e)} /></Campo>
-            <Campo rotulo="Destinatário" obrigatorio><Destinatario e={e} ref_={ref} valor={v.destinatario} onChange={set('destinatario')} /></Campo>
+            <Campo rotulo={movimentacao === 'EXTERNA' ? 'Fornecedor' : 'Destinatário'} obrigatorio>
+              <Destinatario e={e} ref_={ref} valor={v.destinatario} onChange={set('destinatario')} soFornecedor={movimentacao === 'EXTERNA'} />
+            </Campo>
             <Campo rotulo="Nota de remessa ou romaneio" obrigatorio><input value={v.documento} onChange={set('documento')} /></Campo>
-            <Campo rotulo="Observação do envio"><input value={v.motivo_mov} onChange={set('motivo_mov')} placeholder="Envio para diagnóstico" /></Campo>
+            <Campo rotulo="Observação do envio"><input value={v.motivo_mov} onChange={set('motivo_mov')} placeholder={movimentacao === 'EXTERNA' ? 'Envio para manutenção externa' : 'Envio para diagnóstico'} /></Campo>
           </>}
         </div>
+        {!matrizPermite && <div className="aviso info" style={{ marginTop: 12 }}>
+          Envio ao fornecedor ou em trânsito indisponível na abertura: equipamento com status {STATUS[e.status]?.rotulo ?? e.status} não pode ir para Trânsito.</div>}
       </>}
-      {!podeMovimentar && perfilMovimenta && !v.resolvido_remoto && <div className="aviso info" style={{ marginTop: 12 }}>
-        Movimentação indisponível na abertura: equipamento com status {STATUS[e.status]?.rotulo ?? e.status} não pode ir para Trânsito.</div>}
     </Modal>
   );
 }

@@ -17,6 +17,8 @@ export const abrirChamadoSchema = z.object({
   relato: z.string().min(5, 'Descreva o problema'),
   resolvido_remoto: z.boolean().default(false), // diagnóstico remoto resolveu: equipamento segue Ativo
   aberto_em: z.string().datetime({ offset: true }).optional(),
+  // Onde será atendido: no local, no Laboratório de TI (só registro), manutenção externa (fornecedor) ou trânsito
+  local_atendimento: z.enum(['LOCAL', 'LAB_TI', 'EXTERNA', 'TRANSITO']).nullish(),
   // Opcional: já envia o equipamento em trânsito (sai do local atual para o destinatário) na mesma operação
   transito: z.object({
     destino_tipo: z.enum(['LOJA', 'CD', 'FORNECEDOR']),
@@ -53,13 +55,21 @@ export async function abrirChamado(db: Db, u: Usuario, d: AbrirChamado) {
                                     AND produto_id = (SELECT produto_id FROM equipamento WHERE id = $2) LIMIT 1`, [e.loja_id, e.id]);
     if (!reserva) prioridade = 'CRITICA';
   }
+  // Local de atendimento: manutenção externa vai a fornecedor; trânsito exige destinatário; remoto não sai do lugar
+  let local = d.resolvido_remoto ? 'LOCAL' : d.local_atendimento ?? (d.transito ? 'TRANSITO' : null);
+  if (local === 'EXTERNA' && d.transito?.destino_tipo !== 'FORNECEDOR') {
+    throw new HttpError(400, 'Manutenção externa: escolha o fornecedor que vai receber o equipamento');
+  }
+  if (local === 'TRANSITO' && !d.transito) throw new HttpError(400, 'Envio em trânsito: informe o destinatário');
+  if ((local === 'LOCAL' || local === 'LAB_TI') && d.transito) local = 'TRANSITO';
+  const fornecedorExterno = local === 'EXTERNA' ? d.transito!.fornecedor_destino_id ?? null : null;
   const aberto = d.aberto_em ?? new Date().toISOString();
   const ch = await db.one(
     `INSERT INTO chamado (id, tipo, prioridade, equipamento_id, loja_id, categoria_falha_relatada_id, relato, solicitante_id, aberto_em,
-                          situacao, encerrado_em)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $10 THEN 'ENCERRADO' ELSE 'ABERTO' END, CASE WHEN $10 THEN $9::timestamptz END)
+                          situacao, encerrado_em, local_atendimento, fornecedor_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $10 THEN 'ENCERRADO' ELSE 'ABERTO' END, CASE WHEN $10 THEN $9::timestamptz END, $11, $12)
      RETURNING id, numero, em_garantia, reincidente, prioridade`,
-    [d.id, d.tipo, prioridade, e.id, e.loja_id, d.categoria_falha_relatada_id, d.relato, u.id, aberto, d.resolvido_remoto]);
+    [d.id, d.tipo, prioridade, e.id, e.loja_id, d.categoria_falha_relatada_id, d.relato, u.id, aberto, d.resolvido_remoto, local, fornecedorExterno]);
 
   // Reincidência calculada pela categoria relatada na abertura (a confirmada vem no encerramento)
   if (d.categoria_falha_relatada_id && !ch.reincidente) {
@@ -186,7 +196,7 @@ export function rotasChamados(r: Router) {
                                WHERE c.id = $1 AND c.situacao NOT IN ('ENCERRADO','CANCELADO')`, [params.id]);
       if (!c) throw new HttpError(404, 'Chamado inexistente ou já encerrado');
       if (!['ATIVO', 'EM_RESERVA', 'EM_ESTOQUE'].includes(c.status)) {
-        throw new HttpError(422, 'Encerre somente após o retorno do equipamento (status Ativo, com teste registrado)');
+        throw new HttpError(422, 'Encerre somente após o retorno do equipamento: movimente para Ativo ou Em reserva, com o teste registrado');
       }
       await db.query(`UPDATE chamado SET situacao = 'ENCERRADO', encerrado_em = now(), categoria_falha_id = $2, causa_raiz = $3,
                         diagnostico = coalesce($4, diagnostico) WHERE id = $1`, [params.id, d.categoria_falha_id, d.causa_raiz, d.diagnostico]);

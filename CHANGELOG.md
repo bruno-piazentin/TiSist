@@ -8,6 +8,20 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.11.0 (17/12/2026)
+
+- **Abrir chamado → Movimentação**: além de "Manter no local" e "Enviar em trânsito ao destinatário", agora há:
+  - **Laboratório TI**: o chamado fica registrado como atendido no Laboratório de TI. O local e o status do
+    equipamento não mudam.
+  - **Manutenção externa (enviar ao fornecedor)**: envia o equipamento em trânsito para um fornecedor homologado
+    (o destinatário mostra só fornecedores; exige nota de remessa ou romaneio). O fornecedor já fica no chamado.
+  - O local de atendimento aparece no detalhe do chamado (campo **Atendimento**) e na lista de chamados
+    (Laboratório TI / Manutenção externa).
+- **Volta para a reserva depois do reparo**: em Movimentar, o novo status **Em reserva** passa a existir a partir de
+  **Em manutenção** (com confirmação de recebimento e teste aprovado) e de **Aguardando orçamento** (com teste
+  aprovado). Assim o equipamento de reserva consertado continua em reserva e o chamado pode ser encerrado.
+- Banco: script `db/21_atendimento_reserva.sql` (aplicado automaticamente pelo `sisti atualizar`).
+
 ## 1.10.0 (14/12/2026)
 
 - **Pesquisa na agenda**: campo "Pesquisar na agenda" na tela Agenda. Digite, por exemplo, `troca de versão` e veja

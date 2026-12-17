@@ -8,6 +8,14 @@ import {
 import { DecidirOrcamento } from './Aprovacoes';
 import { LancarCusto } from './Custos';
 
+/** Onde o chamado é atendido (escolhido na abertura). */
+export const LOCAL_ATENDIMENTO: Record<string, { rotulo: string; cor: string }> = {
+  LOCAL: { rotulo: 'Mantido no local', cor: 'cinza' },
+  LAB_TI: { rotulo: 'Laboratório TI', cor: 'azul' },
+  EXTERNA: { rotulo: 'Manutenção externa', cor: 'roxo' },
+  TRANSITO: { rotulo: 'Enviado em trânsito', cor: 'ambar' },
+};
+
 export function Chamados() {
   const { ref, navegar, avisar } = useApp();
   const [f, setF] = useState({ situacao: 'abertos', loja: '', prioridade: '', q: '' });
@@ -35,7 +43,7 @@ export function Chamados() {
           { t: 'Equipamento', c: l => <>{l.equipamento}<div className="muted small"><span className="mono">{l.modelo}</span> · {l.loja_codigo}</div></> },
           { t: 'Relato', c: l => <span className="small">{l.relato.length > 70 ? l.relato.slice(0, 70) + '…' : l.relato}</span>, movel: false },
           { t: 'Aberto', c: l => dataHora(l.aberto_em), movel: false },
-          { t: 'Situação', c: l => <><Pill mapa={SITUACAO_CHAMADO} valor={l.situacao} />{l.reincidente && <span className="pill p-vermelho" style={{ marginLeft: 4 }}>reincidente</span>}{l.em_garantia && <span className="pill p-verde" style={{ marginLeft: 4 }}>garantia</span>}</> },
+          { t: 'Situação', c: l => <><Pill mapa={SITUACAO_CHAMADO} valor={l.situacao} />{l.reincidente && <span className="pill p-vermelho" style={{ marginLeft: 4 }}>reincidente</span>}{l.em_garantia && <span className="pill p-verde" style={{ marginLeft: 4 }}>garantia</span>}{(l.local_atendimento === 'LAB_TI' || l.local_atendimento === 'EXTERNA') && <span style={{ marginLeft: 4 }}><Pill mapa={LOCAL_ATENDIMENTO} valor={l.local_atendimento} /></span>}</> },
           { t: 'Sem movimento', num: true, c: l => l.situacao === 'ENCERRADO' || l.situacao === 'CANCELADO' ? '—' : `${num(l.dias_sem_movimento)} d`, movel: false },
         ]} />}</Carregando>
       </div>
@@ -77,7 +85,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
 
           <div className="grade g3" style={{ marginBottom: 16 }}>
             <div className="card span2"><h2>Problema e diagnóstico</h2><dl className="dl">
-              <dt>Relato</dt><dd>{c.relato}</dd><dt>Categoria relatada</dt><dd>{c.categoria_relatada || '—'}</dd><dt>Categoria confirmada</dt><dd>{c.categoria_confirmada || '—'}</dd>
+              <dt>Relato</dt><dd>{c.relato}</dd><dt>Atendimento</dt><dd>{c.local_atendimento ? <Pill mapa={LOCAL_ATENDIMENTO} valor={c.local_atendimento} /> : '—'}</dd><dt>Categoria relatada</dt><dd>{c.categoria_relatada || '—'}</dd><dt>Categoria confirmada</dt><dd>{c.categoria_confirmada || '—'}</dd>
               <dt>Diagnóstico</dt><dd>{c.diagnostico || '—'}</dd><dt>Causa raiz</dt><dd>{c.causa_raiz || '—'}</dd>
               <dt>Fornecedor</dt><dd>{c.fornecedor || '—'}</dd><dt>Solicitante</dt><dd>{c.solicitante}</dd><dt>Técnico</dt><dd>{c.tecnico || '—'}</dd>
             </dl></div>

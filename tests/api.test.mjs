@@ -566,5 +566,45 @@ await caso('pesquisa na agenda: acha o texto no título e na descrição, em qua
   for (const id of ids) await chamar(T, 'POST', `/api/agenda/${id}/situacao`, { situacao: 'CANCELADO' });
 });
 
+console.log('Local de atendimento e volta para a reserva');
+const novoEquip = async (status = 'ATIVO') => {
+  const r = await chamar(T, 'POST', '/api/equipamentos', { descricao: 'Equip atendimento', numero_serie: 'ATD-' + randomUUID().slice(0, 8), produto_id: pdv.id,
+    loja_id: L01.id, departamento_id: caixa.id, status });
+  assert.equal(r.status, 200, JSON.stringify(r.dados)); return r.dados.id;
+};
+await caso('abertura: Laboratório TI só registra; manutenção externa envia ao fornecedor', async () => {
+  const id1 = await novoEquip();
+  const c1 = await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), equipamento_id: id1, relato: 'Levado ao laboratório', local_atendimento: 'LAB_TI' });
+  assert.equal(c1.status, 200, JSON.stringify(c1.dados));
+  const d1 = (await chamar(T, 'GET', '/api/chamados/' + c1.dados.id)).dados;
+  assert.equal(d1.local_atendimento, 'LAB_TI');
+  const e1 = (await chamar(T, 'GET', '/api/equipamentos/' + id1)).dados;
+  assert.equal(e1.status, 'AGUARDANDO_ORCAMENTO'); assert.equal(e1.local_loja_id, L01.id, 'local do equipamento não muda');
+
+  const id2 = await novoEquip();
+  const semForn = await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), equipamento_id: id2, relato: 'Manutenção externa', local_atendimento: 'EXTERNA',
+    transito: { destino_tipo: 'LOJA', loja_destino_id: ref.lojas.find(l => l.codigo === 'CD1').id, documento: 'ROM 1' } });
+  assert.equal(semForn.status, 400, 'manutenção externa exige fornecedor');
+  const c2 = await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), equipamento_id: id2, relato: 'Manutenção externa', local_atendimento: 'EXTERNA',
+    transito: { destino_tipo: 'FORNECEDOR', fornecedor_destino_id: forn.id, documento: 'NF-REM 55' } });
+  assert.equal(c2.status, 200, JSON.stringify(c2.dados));
+  const d2 = (await chamar(T, 'GET', '/api/chamados/' + c2.dados.id)).dados;
+  assert.equal(d2.local_atendimento, 'EXTERNA'); assert.equal(d2.fornecedor_id, forn.id);
+  assert.equal((await chamar(T, 'GET', '/api/equipamentos/' + id2)).dados.status, 'TRANSITO');
+});
+await caso('equipamento consertado volta para Em reserva (com teste) e o chamado é encerrado', async () => {
+  assert.ok(ref.transicoes.some(t => t.de === 'EM_MANUTENCAO' && t.para === 'EM_RESERVA' && t.exige_teste && t.exige_confirmacao_receb));
+  const id = await novoEquip();
+  const c = await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), equipamento_id: id, relato: 'Falha na reserva', local_atendimento: 'LAB_TI' });
+  assert.equal(c.status, 200);
+  const mov = b => chamar(T, 'POST', `/api/equipamentos/${id}/movimentar`, { id: randomUUID(), chamado_id: c.dados.id, status_novo: 'EM_RESERVA', motivo: 'Consertado no laboratório', ...b });
+  assert.equal((await mov({})).status, 422, 'sem teste não volta');
+  const r = await mov({ teste_ok: true });
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+  assert.equal((await chamar(T, 'GET', '/api/equipamentos/' + id)).dados.status, 'EM_RESERVA');
+  const enc = await chamar(T, 'POST', `/api/chamados/${c.dados.id}/encerrar`, { categoria_falha_id: catTouch.id, causa_raiz: 'Conector oxidado' });
+  assert.equal(enc.status, 200, JSON.stringify(enc.dados));
+});
+
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

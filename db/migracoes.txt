@@ -20,3 +20,4 @@
 18_gestor_aprova_proprio.sql
 19_custo_manutencao.sql
 20_pdv_fotos.sql
+21_atendimento_reserva.sql
