@@ -343,36 +343,49 @@ function Destinatario({ e, ref_, valor, onChange, soFornecedor }: { e: any; ref_
   );
 }
 
+const ENVIO_FORNECEDOR: Record<string, string> = { TERCEIROS: 'Envio para terceiros – manutenção', GARANTIA: 'Envio ao fornecedor – garantia' };
+
 function Movimentar({ e, transicoes, ref_, onFechar, onOk }: { e: any; transicoes: any[]; ref_: any; onFechar: () => void; onOk: () => void }) {
   const { avisar, usuario } = useApp();
-  const opcoes = usuario.perfil === 'GERENTE_LOJA' ? transicoes.filter(t => t.para === 'ATIVO') : transicoes;
-  const { v, set } = useForm<any>({ para: opcoes.length === 1 ? opcoes[0].para : '', motivo: '', destinatario: '', documento: '', confirmou_receb: false, teste_ok: false });
+  const permitidas = usuario.perfil === 'GERENTE_LOJA' ? transicoes.filter(t => t.para === 'ATIVO') : transicoes;
+  // Cada opção é uma passagem da matriz; de Aguardando orçamento para Trânsito há também os envios
+  // a fornecedor para terceiros (manutenção) e garantia, que só aceitam fornecedor como destino.
+  const opcoes = permitidas.flatMap(t => [{ chave: t.para, t, envio: null as string | null, rotulo: t.descricao },
+    ...(t.de === 'AGUARDANDO_ORCAMENTO' && t.para === 'TRANSITO' ? Object.entries(ENVIO_FORNECEDOR).map(([k, r]) => ({ chave: `${t.para}:${k}`, t, envio: k, rotulo: r })) : [])]);
+  const { v, set } = useForm<any>({ para: opcoes.length === 1 ? opcoes[0].chave : '', motivo: '', destinatario: '', documento: '', confirmou_receb: false, teste_ok: false });
   const acao = useAcao();
-  const t = opcoes.find(x => x.para === v.para);
+  const op = opcoes.find(x => x.chave === v.para);
+  const t = op?.t;
+  const soFornecedor = !!op?.envio;
+  const destinoOk = !t?.exige_destino || (!!v.destinatario && (!soFornecedor || v.destinatario.startsWith('F:')));
 
   const enviar = async () => {
     const payload = {
-      id: uuid(), equipamento_id: e.id, status_novo: v.para, motivo: v.motivo || t?.descricao, chamado_id: e.chamado_aberto?.id ?? null,
+      id: uuid(), equipamento_id: e.id, status_novo: t.para, motivo: v.motivo || op!.rotulo, chamado_id: e.chamado_aberto?.id ?? null,
       ...destinoDe(ref_, t?.exige_destino ? v.destinatario : ''), documento: v.documento || null,
-      confirmou_receb: v.confirmou_receb, teste_ok: t?.exige_teste ? v.teste_ok : null,
+      confirmou_receb: v.confirmou_receb, teste_ok: t?.exige_teste ? v.teste_ok : null, envio: op!.envio,
     };
-    const r = await acao.executar(() => acaoOffline('MOVIMENTAR', payload, `${e.descricao}: ${STATUS[e.status].rotulo} → ${STATUS[v.para].rotulo}`));
+    const r = await acao.executar(() => acaoOffline('MOVIMENTAR', payload, `${e.descricao}: ${STATUS[e.status].rotulo} → ${STATUS[t.para].rotulo}${op!.envio ? ` (${op!.rotulo})` : ''}`));
     if (r) { avisar(r.enfileirado ? 'Sem conexão: movimentação guardada na fila offline' : 'Movimentação registrada', r.enfileirado ? 'info' : 'ok'); onOk(); onFechar(); }
   };
   return (
-    <Modal titulo="Movimentar equipamento" onFechar={onFechar} rodape={<><button className="btn" onClick={onFechar}>Cancelar</button><button className="btn primario" disabled={!v.para || (t?.exige_destino && !v.destinatario) || acao.enviando} onClick={enviar}>Registrar</button></>}>
+    <Modal titulo="Movimentar equipamento" onFechar={onFechar} rodape={<><button className="btn" onClick={onFechar}>Cancelar</button><button className="btn primario" disabled={!op || !destinoOk || acao.enviando} onClick={enviar}>Registrar</button></>}>
       {acao.erro && <div className="aviso erro" role="alert">{acao.erro}</div>}
       <div className="campos">
         <Campo rotulo="Status atual"><input disabled value={STATUS[e.status].rotulo} /></Campo>
         <Campo rotulo="Novo status" obrigatorio>
-          <select value={v.para} onChange={set('para')}><option value="">Selecione…</option>{opcoes.map(o => <option key={o.para} value={o.para}>{STATUS[o.para].rotulo} – {o.descricao}</option>)}</select>
+          <select value={v.para} onChange={ev => { set('para')(ev); if (ev.target.value.includes(':') && !v.destinatario.startsWith('F:')) set('destinatario')(''); }}>
+            <option value="">Selecione…</option>{opcoes.map(o => <option key={o.chave} value={o.chave}>{STATUS[o.t.para].rotulo} – {o.rotulo}</option>)}
+          </select>
         </Campo>
         {t?.exige_destino && <>
           <Campo rotulo="Sai de"><input disabled value={localAtual(e)} /></Campo>
-          <Campo rotulo="Destinatário" obrigatorio><Destinatario e={e} ref_={ref_} valor={v.destinatario} onChange={set('destinatario')} /></Campo>
+          <Campo rotulo={soFornecedor ? 'Fornecedor' : 'Destinatário'} obrigatorio><Destinatario e={e} ref_={ref_} valor={v.destinatario} onChange={set('destinatario')} soFornecedor={soFornecedor} /></Campo>
         </>}
+        {op?.envio === 'GARANTIA' && !e.em_garantia && <div className="aviso atencao" style={{ gridColumn: '1 / -1', margin: 0 }}>
+          A garantia deste equipamento no cadastro {e.garantia_fim ? `venceu em ${data(e.garantia_fim)}` : 'não está informada'}. Confira com o fornecedor antes de enviar.</div>}
         {t?.exige_documento_transporte && <Campo rotulo="Nota de remessa ou romaneio" obrigatorio><input value={v.documento} onChange={set('documento')} /></Campo>}
-        <Campo rotulo="Motivo / observação" obrigatorio largo><textarea value={v.motivo} onChange={set('motivo')} placeholder={t?.descricao} /></Campo>
+        <Campo rotulo="Motivo / observação" obrigatorio largo><textarea value={v.motivo} onChange={set('motivo')} placeholder={op?.rotulo} /></Campo>
       </div>
       {(t?.exige_confirmacao_receb || t?.exige_teste) && <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
         {t.exige_confirmacao_receb && <label className="check"><input type="checkbox" checked={v.confirmou_receb} onChange={set('confirmou_receb')} /> Confirmo o recebimento físico do equipamento</label>}

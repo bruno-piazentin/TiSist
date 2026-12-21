@@ -41,9 +41,12 @@ export const movimentoSchema = z.object({
   orcamento_id: opcional(uuid),
   confirmou_receb: z.boolean().default(false),
   teste_ok: z.boolean().nullish(),
+  // Tipo de envio ao fornecedor (variante da passagem para Trânsito): terceiros (manutenção) ou garantia
+  envio: z.enum(['TERCEIROS', 'GARANTIA']).nullish(),
   ocorrido_em: z.string().datetime({ offset: true }).optional(),
 });
 export type Movimento = z.infer<typeof movimentoSchema>;
+const ROTULO_ENVIO = { TERCEIROS: 'Envio para terceiros – manutenção', GARANTIA: 'Envio ao fornecedor – garantia' } as const;
 
 const SELECT_EQUIP = `
   SELECT e.*, p.modelo, p.descricao AS produto_descricao, m.nome AS marca, f.razao_social AS fabricante,
@@ -73,9 +76,17 @@ export async function movimentar(db: Db, u: Usuario, equipamentoId: string, m: M
     throw new HttpError(422, 'Baixa e descarte exigem solicitação e aprovação (use "Solicitar baixa")');
   }
   const statusAnterior = (await db.one('SELECT status FROM equipamento WHERE id = $1', [equipamentoId]))?.status;
+  // Envio para terceiros ou garantia: sempre em trânsito para um fornecedor; o tipo fica no motivo (histórico)
+  let motivo = m.motivo;
+  if (m.envio) {
+    if (m.status_novo !== 'TRANSITO' || m.destino_tipo !== 'FORNECEDOR' || !m.fornecedor_destino_id)
+      throw new HttpError(400, 'Envio para terceiros ou garantia: escolha o fornecedor que vai receber o equipamento');
+    const rotulo = ROTULO_ENVIO[m.envio];
+    motivo = !motivo?.trim() || motivo.trim() === rotulo ? rotulo : `${rotulo}: ${motivo.trim()}`;
+  }
   const r = await db.one(
     `SELECT fn_movimentar($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) AS id`,
-    [m.id, equipamentoId, m.status_novo, u.id, m.ocorrido_em ?? new Date().toISOString(), m.motivo,
+    [m.id, equipamentoId, m.status_novo, u.id, m.ocorrido_em ?? new Date().toISOString(), motivo,
      m.destino_tipo, m.loja_destino_id, m.fornecedor_destino_id, m.documento, m.chamado_id, m.orcamento_id,
      m.confirmou_receb, m.teste_ok ?? null]);
   // Datas do chamado acompanham o fluxo físico
@@ -83,6 +94,10 @@ export async function movimentar(db: Db, u: Usuario, equipamentoId: string, m: M
     const quando = m.ocorrido_em ?? new Date().toISOString();
     if (m.status_novo === 'TRANSITO' && m.destino_tipo === 'FORNECEDOR')
       await db.query('UPDATE chamado SET enviado_em = coalesce(enviado_em, $2) WHERE id = $1', [m.chamado_id, quando]);
+    // Terceiros/garantia: o chamado passa a ser manutenção externa com esse fornecedor; garantia marca o chamado
+    if (m.envio)
+      await db.query(`UPDATE chamado SET local_atendimento = 'EXTERNA', fornecedor_id = $2,
+                        em_garantia = em_garantia OR $3 WHERE id = $1`, [m.chamado_id, m.fornecedor_destino_id, m.envio === 'GARANTIA']);
     if (m.status_novo === 'EM_MANUTENCAO' && m.confirmou_receb)
       await db.query(`UPDATE chamado SET recebido_fornecedor_em = coalesce(recebido_fornecedor_em, $2),
                         reparo_inicio_em = coalesce(reparo_inicio_em, $2), situacao = 'EM_REPARO' WHERE id = $1`, [m.chamado_id, quando]);

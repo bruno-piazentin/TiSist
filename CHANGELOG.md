@@ -8,6 +8,19 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.12.0 (21/12/2026)
+
+- **Movimentar equipamento em Aguardando orçamento**: além de "Trânsito – Envio para diagnóstico em bancada",
+  há duas novas opções de envio:
+  - **Trânsito – Envio para terceiros – manutenção**;
+  - **Trânsito – Envio ao fornecedor – garantia**.
+- Nas duas, o destinatário mostra só fornecedores e a nota de remessa ou romaneio continua obrigatória.
+- O tipo de envio fica gravado no motivo da movimentação e aparece no histórico do equipamento.
+- O chamado aberto passa a ser **Manutenção externa** com esse fornecedor. No envio por garantia, o chamado
+  também fica marcado como **garantia**.
+- Se a garantia do cadastro do equipamento estiver vencida ou não informada, a tela avisa para conferir antes de enviar.
+- Sem mudança no banco de dados.
+
 ## 1.11.0 (17/12/2026)
 
 - **Abrir chamado → Movimentação**: além de "Manter no local" e "Enviar em trânsito ao destinatário", agora há:

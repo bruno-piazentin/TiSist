@@ -605,6 +605,30 @@ await caso('equipamento consertado volta para Em reserva (com teste) e o chamado
   const enc = await chamar(T, 'POST', `/api/chamados/${c.dados.id}/encerrar`, { categoria_falha_id: catTouch.id, causa_raiz: 'Conector oxidado' });
   assert.equal(enc.status, 200, JSON.stringify(enc.dados));
 });
+await caso('aguardando orçamento: envio ao fornecedor por garantia ou para terceiros', async () => {
+  const id = await novoEquip();
+  const c = await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), equipamento_id: id, relato: 'Defeito em garantia', local_atendimento: 'LAB_TI' });
+  assert.equal(c.status, 200);
+  const mov = b => chamar(T, 'POST', `/api/equipamentos/${id}/movimentar`, { id: randomUUID(), chamado_id: c.dados.id, status_novo: 'TRANSITO', documento: 'NF-REM 77', ...b });
+  const paraLoja = await mov({ envio: 'GARANTIA', destino_tipo: 'LOJA', loja_destino_id: ref.lojas.find(l => l.codigo === 'CD1').id });
+  assert.equal(paraLoja.status, 400, 'garantia exige fornecedor');
+  const r = await mov({ envio: 'GARANTIA', destino_tipo: 'FORNECEDOR', fornecedor_destino_id: forn.id, motivo: 'Tela piscando' });
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+  const d = (await chamar(T, 'GET', '/api/chamados/' + c.dados.id)).dados;
+  assert.equal(d.local_atendimento, 'EXTERNA'); assert.equal(d.fornecedor_id, forn.id); assert.equal(d.em_garantia, true);
+  const e = (await chamar(T, 'GET', '/api/equipamentos/' + id)).dados;
+  assert.equal(e.status, 'TRANSITO');
+  const h = (await chamar(T, 'GET', `/api/equipamentos/${id}/historico`)).dados;
+  assert.ok(JSON.stringify(h).includes('Envio ao fornecedor – garantia: Tela piscando'), 'tipo de envio fica no histórico');
+
+  const id2 = await novoEquip();
+  const c2 = await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), equipamento_id: id2, relato: 'Precisa de terceiros' });
+  const r2 = await chamar(T, 'POST', `/api/equipamentos/${id2}/movimentar`, { id: randomUUID(), chamado_id: c2.dados.id, status_novo: 'TRANSITO', documento: 'NF-REM 78',
+    envio: 'TERCEIROS', destino_tipo: 'FORNECEDOR', fornecedor_destino_id: forn.id });
+  assert.equal(r2.status, 200, JSON.stringify(r2.dados));
+  const d2 = (await chamar(T, 'GET', '/api/chamados/' + c2.dados.id)).dados;
+  assert.equal(d2.local_atendimento, 'EXTERNA'); assert.equal(d2.em_garantia, false);
+});
 
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);
