@@ -23,3 +23,4 @@
 21_atendimento_reserva.sql
 22_cancelar_movimentacao.sql
 23_registro.sql
+24_cancelar_orcamento_baixa.sql

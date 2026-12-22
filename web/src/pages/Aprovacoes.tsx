@@ -50,8 +50,9 @@ export function DecidirOrcamento({ id, onFechar, onOk }: { id: string; onFechar:
   const [justificativa, setJustificativa] = useState('');
   const acao = useAcao();
   const decidir = async (aprovar: boolean) => {
-    if (await acao.executar(() => api('POST', `/api/orcamentos/${id}/decidir`, { aprovar, justificativa }))) {
-      avisar(aprovar ? 'Orçamento aprovado' : 'Orçamento reprovado'); onOk(); onFechar();
+    const r = await acao.executar(() => api<any>('POST', `/api/orcamentos/${id}/decidir`, { aprovar, justificativa }));
+    if (r) {
+      avisar((aprovar ? 'Orçamento aprovado' : 'Orçamento reprovado') + (r.registro ? ` · registro ${r.registro}` : '')); onOk(); onFechar();
     }
   };
   return (
@@ -99,7 +100,8 @@ function DecidirBaixa({ b, onFechar, onOk }: any) {
   const [justificativa, setJustificativa] = useState('');
   const acao = useAcao();
   const decidir = async (aprovar: boolean) => {
-    if (await acao.executar(() => api('POST', `/api/baixas/${b.id}/decidir`, { aprovar, justificativa }))) { avisar(aprovar ? 'Baixa aprovada' : 'Solicitação rejeitada'); onOk(); onFechar(); }
+    const r = await acao.executar(() => api<any>('POST', `/api/baixas/${b.id}/decidir`, { aprovar, justificativa }));
+    if (r) { avisar((aprovar ? 'Baixa aprovada' : 'Solicitação rejeitada') + (r.registro ? ` · registro ${r.registro}` : '')); onOk(); onFechar(); }
   };
   return (
     <Modal titulo={`${b.tipo === 'BAIXA' ? 'Baixa' : 'Descarte'}: ${b.descricao}`} onFechar={onFechar} rodape={<>

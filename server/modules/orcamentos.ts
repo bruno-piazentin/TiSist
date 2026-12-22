@@ -90,7 +90,7 @@ export function rotasOrcamentos(r: Router) {
       const cotacoes = await db.query(`SELECT o.id, o.numero, o.versao, o.status, o.valor_total, o.validade, f.razao_social AS fornecedor,
                                               f.sla_reparo_dias, f.garantia_servico_dias
                                          FROM orcamento o JOIN fornecedor f ON f.id = o.fornecedor_id
-                                        WHERE o.chamado_id = $1 AND o.status <> 'SUBSTITUIDO' ORDER BY o.valor_total`, [o.chamado_id]);
+                                        WHERE o.chamado_id = $1 AND o.status NOT IN ('SUBSTITUIDO','CANCELADO') ORDER BY o.valor_total`, [o.chamado_id]);
       return { ...o, itens, cotacoes, posso_aprovar: pode(u, 'orcamento.aprovar') && segregacaoOk(u, o) && Number(o.valor_total) <= Number(u.alcada_max) && ['RECEBIDO', 'EM_ANALISE'].includes(o.status) };
     });
   });

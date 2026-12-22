@@ -31,7 +31,7 @@ export const SITUACAO_CHAMADO: Record<string, { rotulo: string; cor: string }> =
 export const STATUS_ORC: Record<string, { rotulo: string; cor: string }> = {
   RASCUNHO: { rotulo: 'Rascunho', cor: 'cinza' }, SOLICITADO: { rotulo: 'Solicitado', cor: 'cinza' }, RECEBIDO: { rotulo: 'Recebido', cor: 'ambar' },
   EM_ANALISE: { rotulo: 'Em análise', cor: 'ambar' }, APROVADO: { rotulo: 'Aprovado', cor: 'verde' }, REPROVADO: { rotulo: 'Reprovado', cor: 'vermelho' },
-  EXPIRADO: { rotulo: 'Expirado', cor: 'cinza' }, SUBSTITUIDO: { rotulo: 'Substituído', cor: 'cinza' },
+  EXPIRADO: { rotulo: 'Expirado', cor: 'cinza' }, SUBSTITUIDO: { rotulo: 'Substituído', cor: 'cinza' }, CANCELADO: { rotulo: 'Cancelado', cor: 'cinza' },
 };
 export const PRIORIDADE: Record<string, { rotulo: string; cor: string }> = {
   CRITICA: { rotulo: 'Crítica', cor: 'vermelho' }, ALTA: { rotulo: 'Alta', cor: 'ambar' }, MEDIA: { rotulo: 'Média', cor: 'azul' }, BAIXA: { rotulo: 'Baixa', cor: 'cinza' },

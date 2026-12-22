@@ -181,7 +181,7 @@ function NovoOrcamento({ c, base, onFechar, onOk }: any) {
     const validos = itens.filter(i => i.descricao && Number(i.valor_unitario) >= 0 && i.valor_unitario !== '');
     const dados = { chamado_id: c.id, ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === '' ? null : x])), itens: validos };
     const r = await acao.executar(() => base ? api('POST', `/api/orcamentos/${base.id}/nova-versao`, dados) : api('POST', '/api/orcamentos', dados));
-    if (r) { avisar(`Orçamento nº ${r.numero} v${r.versao} ${base ? 'alterado' : 'registrado'} (${moeda(r.valor_total)})`); onOk(); onFechar(); }
+    if (r) { avisar(`Orçamento nº ${r.numero} v${r.versao} ${base ? 'alterado' : 'registrado'} (${moeda(r.valor_total)})${r.registro ? ` · registro ${r.registro}` : ''}`); onOk(); onFechar(); }
   };
   return (
     <Modal largo titulo={base ? `Editar orçamento nº ${base.numero} (gera a versão ${base.versao + 1})` : 'Registrar orçamento'} onFechar={onFechar} rodape={<><strong style={{ marginRight: 'auto' }}>Total: {moeda(total)}</strong><button className="btn" onClick={onFechar}>Cancelar</button><button className="btn primario" disabled={acao.enviando || !v.fornecedor_id} onClick={salvar}>{base ? 'Salvar nova versão' : 'Registrar'}</button></>}>

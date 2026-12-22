@@ -8,6 +8,33 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.16.0 (22/12/2026)
+
+- **Cancelar registro de orçamento e de baixa** (etapa 2 do cancelamento por registro), só **Gestor de TI** e
+  **Coordenador**:
+  - **Orçamento registrado:** fica com a situação **Cancelado** (os itens continuam guardados). Se era o único
+    orçamento do chamado, o chamado volta para Aberto.
+  - **Nova versão de orçamento:** a versão nova fica Cancelada e a anterior volta a valer.
+  - **Aprovação de orçamento:** o orçamento e as cotações reprovadas junto voltam para Recebido, o equipamento
+    volta de Em manutenção para Aguardando orçamento e o chamado volta para Em orçamento.
+  - **Reprovação de orçamento:** o orçamento volta para Recebido.
+  - **Pedido de baixa ou descarte:** o pedido fica Cancelado e sai da lista de aprovações.
+  - **Baixa ou descarte rejeitados ou aprovados:** a decisão é desfeita e o pedido volta para aprovação. Na
+    aprovação, o equipamento volta ao status e ao local de antes. **Quem aprovou não cancela a aprovação:** outro
+    gestor de TI ou coordenador precisa confirmar.
+- **Ordem do cancelamento:** se uma ação posterior, de outro registro, mexeu no mesmo equipamento, ela precisa ser
+  cancelada antes (do registro mais novo para o mais antigo). A tela mostra os números desses registros.
+  Cancelamentos, estornos e edições de cadastro ou diagnóstico não contam.
+- O número de registro aparece também na mensagem ao registrar ou alterar orçamento, aprovar ou reprovar orçamento,
+  pedir baixa e aprovar ou rejeitar baixa.
+- O histórico do equipamento mostra o que foi desfeito: "Orçamento cancelado", "Decisão do orçamento desfeita",
+  "Situação do chamado restaurada", "Pedido de baixa ou descarte cancelado" e "Baixa ou descarte voltou para aprovação".
+- Decisões de orçamento ou baixa feitas na versão 1.15.0 não guardaram como estavam antes e não podem ser
+  canceladas por registro. Ainda não são desfeitos por registro: cadastro de equipamento e entrada da nota
+  (etapa 3) e encerramento de chamado.
+- **Banco de dados:** script `db/24_cancelar_orcamento_baixa.sql` (roda sozinho no `sisti atualizar`). Ele guarda,
+  a cada alteração de orçamento, baixa e chamado, como a linha estava antes.
+
 ## 1.15.0 (22/12/2026)
 
 - **Número de registro em cada operação** (etapa 1 do cancelamento por registro):

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { acaoOffline, api, baixarCsv, getComCache, ErroApi } from '../api';
 import { cache, uuid } from '../offline';
 import {
-  Campo, Carregando, Link, Modal, Opcoes, Pill, PRIORIDADE, SITUACAO_CHAMADO, STATUS, TIPO_CUSTO, Tabela,
+  Campo, Carregando, Link, Modal, Opcoes, Pill, PRIORIDADE, SITUACAO_CHAMADO, STATUS, STATUS_ORC, TIPO_CUSTO, Tabela,
   Voltar, data, dataHora, emUso, moeda, num, useAcao, useApp, useCarregar, useForm,
 } from '../ui';
 
@@ -190,6 +190,8 @@ export const TITULO_EVENTO: Record<string, string> = {
   ORCAMENTO_REGISTRADO: 'Orçamento registrado', ORCAMENTO_APROVADO: 'Orçamento aprovado', ORCAMENTO_REPROVADO: 'Orçamento reprovado', ORCAMENTO_SUBSTITUIDO: 'Orçamento substituído por nova versão',
   CUSTO_LANCADO: 'Custo lançado', CUSTO_ESTORNADO: 'Custo estornado', ESTORNO_MOTIVO: 'Motivo do estorno', CADASTRO_ALTERADO: 'Alteração cadastral', EQUIPAMENTO_CADASTRADO: 'Equipamento cadastrado',
   MOVIMENTACAO_CANCELADA: 'Movimentação cancelada', BAIXA_SOLICITADA: 'Baixa ou descarte solicitado', BAIXA_REJEITADA: 'Baixa ou descarte rejeitado',
+  ORCAMENTO_CANCELADO: 'Orçamento cancelado', ORCAMENTO_RESTAURADO: 'Decisão do orçamento desfeita', CHAMADO_RESTAURADO: 'Situação do chamado restaurada',
+  BAIXA_CANCELADA: 'Pedido de baixa ou descarte cancelado', BAIXA_REABERTA: 'Baixa ou descarte voltou para aprovação',
 };
 function classeEvento(t: string) { return t.startsWith('CUSTO') || t === 'ESTORNO_MOTIVO' ? 't-custo' : t.startsWith('ORCAMENTO') ? 't-orc' : t.startsWith('CHAMADO') || t === 'DIAGNOSTICO_REGISTRADO' ? 't-cham' : t.startsWith('CADASTRO') || t === 'EQUIPAMENTO_CADASTRADO' ? 't-cad' : ''; }
 
@@ -199,12 +201,14 @@ export function DescricaoEvento({ ev }: { ev: any }) {
     <div><span className="transicao"><Pill mapa={STATUS} valor={p.status_anterior} /> → <Pill mapa={STATUS} valor={p.status_novo} /></span>
       <div className="small" style={{ marginTop: 4 }}>Motivo do cancelamento: {p.motivo}</div>
       <div className="small muted">Cancelou a movimentação de {dataHora(p.ocorrido_em_original)}{p.motivo_original ? ` (${p.motivo_original})` : ''}</div></div>);
-  if (ev.tipo === 'BAIXA_SOLICITADA' || ev.tipo === 'BAIXA_REJEITADA') return <div className="small">{p.tipo === 'DESCARTE' ? 'Descarte' : 'Baixa'}: {p.motivo}{p.justificativa ? ` · justificativa: ${p.justificativa}` : ''}</div>;
+  if (ev.tipo.startsWith('BAIXA_')) return <div className="small">{p.tipo === 'DESCARTE' ? 'Descarte' : 'Baixa'}: {p.motivo}{p.justificativa ? ` · justificativa: ${p.justificativa}` : ''}</div>;
   if (ev.tipo === 'STATUS_ALTERADO') return (
     <div style={ev.cancelada ? { textDecoration: 'line-through', opacity: .65 } : undefined}><span className="transicao"><Pill mapa={STATUS} valor={p.status_anterior} /> → <Pill mapa={STATUS} valor={p.status_novo} /></span>
       {p.motivo && <div className="small" style={{ marginTop: 4 }}>{p.motivo}</div>}{p.documento && <div className="small muted">Documento: {p.documento}</div>}</div>);
   if (ev.tipo.startsWith('CUSTO')) return <div className="small">{TIPO_CUSTO[p.tipo] || p.tipo}: <strong>{moeda(p.valor)}</strong> · competência {String(p.competencia).slice(0, 7)}</div>;
+  if (ev.tipo === 'ORCAMENTO_RESTAURADO') return <div className="small">Nº {p.numero} v{p.versao} · {moeda(p.valor_total)} · <span className="transicao"><Pill mapa={STATUS_ORC} valor={p.status_anterior} /> → <Pill mapa={STATUS_ORC} valor={p.status} /></span></div>;
   if (ev.tipo.startsWith('ORCAMENTO')) return <div className="small">Nº {p.numero} v{p.versao} · {moeda(p.valor_total)}{p.justificativa ? ` · ${p.justificativa}` : ''}</div>;
+  if (ev.tipo === 'CHAMADO_RESTAURADO') return <div className="small">Nº {p.numero} · <span className="transicao"><Pill mapa={SITUACAO_CHAMADO} valor={p.situacao_anterior} /> → <Pill mapa={SITUACAO_CHAMADO} valor={p.situacao_nova} /></span></div>;
   if (ev.tipo === 'CHAMADO_ABERTO') return <div className="small">Nº {p.numero} · {p.relato}{p.reincidente && <span className="pill p-vermelho" style={{ marginLeft: 6 }}>reincidente</span>}{p.em_garantia && <span className="pill p-verde" style={{ marginLeft: 6 }}>em garantia</span>}</div>;
   if (ev.tipo.startsWith('CHAMADO') || ev.tipo === 'DIAGNOSTICO_REGISTRADO') return <div className="small">Nº {p.numero}{p.causa_raiz ? ` · causa: ${p.causa_raiz}` : ''}{p.diagnostico ? ` · ${p.diagnostico}` : ''}</div>;
   if (ev.tipo === 'CADASTRO_ALTERADO' && p.anterior) return <div className="small">{Object.keys(p.novo || {}).filter(k => JSON.stringify(p.anterior[k]) !== JSON.stringify(p.novo[k])).map(k => <div key={k}>{k}: <s className="muted">{String(p.anterior[k] ?? '—')}</s> → {String(p.novo[k] ?? '—')}</div>)}</div>;
@@ -524,7 +528,7 @@ function SolicitarBaixa({ e, onFechar, onOk }: { e: any; onFechar: () => void; o
   const acao = useAcao();
   const enviar = async () => {
     const r = await acao.executar(() => api('POST', `/api/equipamentos/${e.id}/baixa`, { tipo: descarte ? 'DESCARTE' : 'BAIXA', motivo: v.motivo, certificado: v.certificado || null }));
-    if (r) { avisar('Solicitação enviada para aprovação de gestor'); onOk(); onFechar(); }
+    if (r) { avisar('Solicitação enviada para aprovação de gestor' + (r.registro ? ` · registro ${r.registro}` : '')); onOk(); onFechar(); }
   };
   return (
     <Modal titulo={descarte ? 'Solicitar descarte' : 'Solicitar baixa'} onFechar={onFechar} rodape={<><button className="btn" onClick={onFechar}>Cancelar</button><button className="btn perigo" disabled={acao.enviando} onClick={enviar}>Enviar para aprovação</button></>}>

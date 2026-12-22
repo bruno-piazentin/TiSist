@@ -93,6 +93,8 @@ function CancelarRegistro({ g, onFechar, onOk }: { g: any; onFechar: () => void;
   const itens = [
     p.movimentacoes ? `${qtd(p.movimentacoes, 'movimentação desfeita', 'movimentações desfeitas')}: o equipamento volta ao status, local e loja de antes` : null,
     p.custos ? qtd(p.custos, 'custo estornado', 'custos estornados') : null,
+    p.orcamentos ? `${qtd(p.orcamentos, 'orçamento', 'orçamentos')}: registrado por este registro fica cancelado; aprovação, reprovação ou nova versão é desfeita` : null,
+    p.baixas ? `${qtd(p.baixas, 'pedido de baixa ou descarte', 'pedidos de baixa ou descarte')}: o pedido fica cancelado, ou a decisão é desfeita e ele volta para aprovação` : null,
     p.chamados ? qtd(p.chamados, 'chamado cancelado', 'chamados cancelados') : null,
   ].filter(Boolean) as string[];
   const enviar = async () => {
