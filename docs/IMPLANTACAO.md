@@ -36,8 +36,9 @@ Ele também instala o comando `sisti`:
 | `sisti logs app` | Log da aplicação |
 | `sisti versao` | Versão instalada e versões publicadas |
 | `sisti atualizar` | Instala a última versão publicada (faz backup antes) |
-| `sisti backup` / `sisti backups` | Faz um backup agora / lista os backups |
-| `sisti restaurar ARQUIVO` | Restaura um backup (pede confirmação) |
+| `sisti backup` / `sisti backups` | Faz um backup agora / mostra a pasta, o último backup bom e a lista |
+| `sisti testar-backup` | Restaura o último backup num banco temporário e confere (não mexe no banco em uso) |
+| `sisti restaurar ARQUIVO` | Restaura um backup (pede confirmação e faz backup antes) |
 | `sisti certificado` | Exporta de novo o certificado |
 
 Rodar o instalador de novo é seguro: ele atualiza o sistema e mantém senhas e dados.
@@ -161,33 +162,23 @@ O administrador cuida da configuração. O dia a dia (chamados, movimentações)
 
 ## 7. Backup
 
-O serviço `backup` faz uma cópia ao iniciar e outra todo dia em `BACKUP_HORA`. Os arquivos ficam em `BACKUP_PASTA`, no formato `sisti-AAAAMMDD-HHMM.dump`, e as cópias com mais de `BACKUP_DIAS` dias são apagadas.
+O serviço `backup` faz uma cópia ao iniciar e outra todo dia em `BACKUP_HORA` (02:00). Os arquivos ficam em
+`BACKUP_PASTA`:
+- diários, `sisti-AAAAMMDD-HHMM.dump`, guardados por `BACKUP_DIAS` dias (30);
+- mensais, `mensal/sisti-AAAAMM.dump`, guardados por `BACKUP_MESES` meses (12).
 
-**Importante:** um backup no mesmo disco do servidor não protege contra perda do servidor.
-- Aponte `BACKUP_PASTA` para um compartilhamento de rede ou NAS montado no servidor, por exemplo `/mnt/nas/sisti`.
-- Ou copie a pasta diariamente para outro local.
+Cada arquivo é conferido depois de gravado e ganha um `.sha256`.
 
-Para conferir:
-```bash
-ls -lh backups/
-docker compose -f docker-compose.producao.yml --env-file .env.producao logs backup | tail
-```
+**Importante:** um backup no mesmo disco do servidor não protege contra perda do servidor. Aponte `BACKUP_PASTA`
+para um NAS ou compartilhamento de rede montado no servidor, por exemplo `/mnt/backup-sisti`, e mantenha uma
+segunda cópia fora da empresa.
 
-### Restaurar um backup
+O passo a passo está em **[RECUPERAR-BANCO.md](RECUPERAR-BANCO.md)**:
+- como montar o compartilhamento e mudar a pasta;
+- como conferir os backups (`sisti backups`, `sisti testar-backup`);
+- como restaurar no mesmo servidor (`sisti restaurar ARQUIVO`), num servidor novo ou num PostgreSQL novo sem Docker.
 
-```bash
-D="docker compose -f docker-compose.producao.yml --env-file .env.producao"
-$D stop app
-$D exec -T backup pg_restore --clean --if-exists --single-transaction -d sisti /backups/sisti-AAAAMMDD-HHMM.dump
-$D start app
-```
-
-Em um servidor novo, o procedimento é o mesmo:
-1. Faça os passos 1 a 4 usando o mesmo `.env.producao`.
-2. Copie o arquivo `.dump` para a pasta de backups.
-3. Rode os comandos acima.
-
-**Teste a restauração uma vez por trimestre**, num servidor de homologação.
+**Rode `sisti testar-backup` uma vez por mês.**
 
 ## 8. Versões e atualização
 

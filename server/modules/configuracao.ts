@@ -128,7 +128,8 @@ function infoServidor() {
     { rotulo: 'Banco de dados', valor: banco, origem: 'DB_APP_PASSWORD (conexão interna do Docker)' },
     { rotulo: 'Conexões com o banco', valor: String(config.poolMax), origem: 'DB_POOL_MAX' },
     { rotulo: 'Duração da sessão', valor: `${config.jwtHoras} horas`, origem: 'JWT_HORAS' },
-    { rotulo: 'Backup diário', valor: env('BACKUP_HORA') ? `às ${env('BACKUP_HORA')}, guarda ${env('BACKUP_DIAS') || 30} dias` : null, origem: 'BACKUP_HORA / BACKUP_DIAS' },
+    { rotulo: 'Backup diário', valor: env('BACKUP_HORA') ? `às ${env('BACKUP_HORA')}, guarda ${env('BACKUP_DIAS') || 30} dias`
+      + (env('BACKUP_MESES') === '0' ? '' : ` e uma cópia por mês durante ${env('BACKUP_MESES') || 12} meses`) : null, origem: 'BACKUP_HORA / BACKUP_DIAS / BACKUP_MESES' },
     { rotulo: 'Fuso horário', valor: env('TZ') || Intl.DateTimeFormat().resolvedOptions().timeZone, origem: 'TZ' },
     { rotulo: 'Servidor da aplicação', valor: `${hostname()} · Node ${process.version} · porta ${config.porta}` },
     { rotulo: 'No ar desde', valor: new Date(Date.now() - process.uptime() * 1000).toISOString(), tipo: 'DATA' },

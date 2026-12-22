@@ -8,6 +8,29 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.13.0 (22/12/2026)
+
+- **Backup mais seguro**:
+  - cada backup é lido por inteiro depois de gravado; arquivo cortado ou ilegível é descartado e o erro aparece
+    em `sisti logs backup`;
+  - cada backup ganha um `.sha256`, para conferir a cópia antes de restaurar em outro lugar;
+  - além dos diários (30 dias), o primeiro backup de cada mês é guardado em `mensal/` por 12 meses
+    (`BACKUP_MESES`);
+  - `ULTIMO-BACKUP.txt` na pasta dos backups diz quando foi o último backup bom.
+- **Novo comando `sisti testar-backup [ARQUIVO]`**: restaura o backup num banco temporário, mostra quantos
+  equipamentos, chamados, usuários e lojas vieram e apaga o banco temporário. Não mexe no banco em uso.
+- **`sisti backups`** mostra a pasta, o último backup bom e os backups diários e mensais.
+- **`sisti restaurar`**:
+  - faz um backup do estado atual antes de restaurar;
+  - aceita os backups mensais (`mensal/sisti-AAAAMM.dump`);
+  - aplica os scripts de banco que faltarem, quando o backup é de uma versão anterior.
+- **Novo guia [docs/RECUPERAR-BANCO.md](docs/RECUPERAR-BANCO.md)**: onde salvar os backups (NAS ou compartilhamento
+  de rede), como conferir e como recuperar o banco no mesmo servidor, num servidor novo ou num PostgreSQL novo
+  sem Docker (Linux ou Windows).
+- **Novo script `deploy/recuperacao/criar-perfis.sql`**: cria os usuários de banco do SisTI num PostgreSQL novo,
+  antes de restaurar.
+- Sem mudança no banco de dados.
+
 ## 1.12.0 (21/12/2026)
 
 - **Movimentar equipamento em Aguardando orçamento**: além de "Trânsito – Envio para diagnóstico em bancada",
