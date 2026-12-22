@@ -27,7 +27,12 @@ export async function tx<T>(usuarioId: string | null, fn: (db: Db) => Promise<T>
     await client.query("SELECT set_config('search_path', 'sisti, public', true)");
     if (usuarioId) await client.query("SELECT set_config('sisti.usuario_id', $1, true)", [usuarioId]);
     const r = await fn(db);
+    // Número do registro criado nesta transação (db/23_registro.sql): devolvido junto com a resposta
+    const reg = (await client.query(
+      "SELECT numero FROM registro WHERE id = nullif(current_setting('sisti.registro_id', true), '')::uuid")).rows[0];
     await client.query('COMMIT');
+    if (reg && r && typeof r === 'object' && Object.getPrototypeOf(r) === Object.prototype && !('registro' in r))
+      (r as Record<string, unknown>).registro = reg.numero;
     return r;
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});

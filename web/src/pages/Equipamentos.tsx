@@ -184,21 +184,22 @@ export function EquipamentoNovo() {
 }
 
 // ======================= DETALHE =======================
-const TITULO_EVENTO: Record<string, string> = {
+export const TITULO_EVENTO: Record<string, string> = {
   STATUS_ALTERADO: 'Movimentação de status', CHAMADO_ABERTO: 'Chamado aberto', CHAMADO_ENCERRADO: 'Chamado encerrado', CHAMADO_CANCELADO: 'Chamado cancelado',
   CHAMADO_EM_ORCAMENTO: 'Chamado em orçamento', CHAMADO_EM_REPARO: 'Chamado em reparo', CHAMADO_EM_RETORNO: 'Equipamento em retorno', DIAGNOSTICO_REGISTRADO: 'Diagnóstico registrado',
   ORCAMENTO_REGISTRADO: 'Orçamento registrado', ORCAMENTO_APROVADO: 'Orçamento aprovado', ORCAMENTO_REPROVADO: 'Orçamento reprovado', ORCAMENTO_SUBSTITUIDO: 'Orçamento substituído por nova versão',
   CUSTO_LANCADO: 'Custo lançado', CUSTO_ESTORNADO: 'Custo estornado', ESTORNO_MOTIVO: 'Motivo do estorno', CADASTRO_ALTERADO: 'Alteração cadastral', EQUIPAMENTO_CADASTRADO: 'Equipamento cadastrado',
-  MOVIMENTACAO_CANCELADA: 'Movimentação cancelada',
+  MOVIMENTACAO_CANCELADA: 'Movimentação cancelada', BAIXA_SOLICITADA: 'Baixa ou descarte solicitado', BAIXA_REJEITADA: 'Baixa ou descarte rejeitado',
 };
 function classeEvento(t: string) { return t.startsWith('CUSTO') || t === 'ESTORNO_MOTIVO' ? 't-custo' : t.startsWith('ORCAMENTO') ? 't-orc' : t.startsWith('CHAMADO') || t === 'DIAGNOSTICO_REGISTRADO' ? 't-cham' : t.startsWith('CADASTRO') || t === 'EQUIPAMENTO_CADASTRADO' ? 't-cad' : ''; }
 
-function DescricaoEvento({ ev }: { ev: any }) {
+export function DescricaoEvento({ ev }: { ev: any }) {
   const p = ev.payload || {};
   if (ev.tipo === 'MOVIMENTACAO_CANCELADA') return (
     <div><span className="transicao"><Pill mapa={STATUS} valor={p.status_anterior} /> → <Pill mapa={STATUS} valor={p.status_novo} /></span>
       <div className="small" style={{ marginTop: 4 }}>Motivo do cancelamento: {p.motivo}</div>
       <div className="small muted">Cancelou a movimentação de {dataHora(p.ocorrido_em_original)}{p.motivo_original ? ` (${p.motivo_original})` : ''}</div></div>);
+  if (ev.tipo === 'BAIXA_SOLICITADA' || ev.tipo === 'BAIXA_REJEITADA') return <div className="small">{p.tipo === 'DESCARTE' ? 'Descarte' : 'Baixa'}: {p.motivo}{p.justificativa ? ` · justificativa: ${p.justificativa}` : ''}</div>;
   if (ev.tipo === 'STATUS_ALTERADO') return (
     <div style={ev.cancelada ? { textDecoration: 'line-through', opacity: .65 } : undefined}><span className="transicao"><Pill mapa={STATUS} valor={p.status_anterior} /> → <Pill mapa={STATUS} valor={p.status_novo} /></span>
       {p.motivo && <div className="small" style={{ marginTop: 4 }}>{p.motivo}</div>}{p.documento && <div className="small muted">Documento: {p.documento}</div>}</div>);
@@ -263,7 +264,7 @@ export function EquipamentoDetalhe({ id }: { id: string }) {
                 <ul className="timeline">
                   {h.dados!.dados.map((ev: any) => (
                     <li key={ev.id} className={classeEvento(ev.tipo)}>
-                      <div className="quando">{dataHora(ev.ocorrido_em)} · {ev.usuario || 'sistema'}{Math.abs(new Date(ev.registrado_em).getTime() - new Date(ev.ocorrido_em).getTime()) > 120000 && ` · sincronizado em ${dataHora(ev.registrado_em)}`}</div>
+                      <div className="quando">{dataHora(ev.ocorrido_em)} · {ev.usuario || 'sistema'}{Math.abs(new Date(ev.registrado_em).getTime() - new Date(ev.ocorrido_em).getTime()) > 120000 && ` · sincronizado em ${dataHora(ev.registrado_em)}`}{ev.registro && <> · registro <Link para={'/registros/' + ev.registro}>{ev.registro}</Link></>}</div>
                       <div className="titulo">{TITULO_EVENTO[ev.tipo] || ev.tipo}{ev.cancelada && <span className="pill p-vermelho" style={{ marginLeft: 6 }}>cancelada</span>}</div>
                       <DescricaoEvento ev={ev} />
                       {ev.tipo === 'STATUS_ALTERADO' && !ev.cancelada && !offline && online && e.ultima_movimentacao_cancelavel?.id === ev.payload?.movimentacao_id &&
@@ -374,7 +375,7 @@ function Movimentar({ e, transicoes, ref_, onFechar, onOk }: { e: any; transicoe
       confirmou_receb: v.confirmou_receb, teste_ok: t?.exige_teste ? v.teste_ok : null, envio: op!.envio,
     };
     const r = await acao.executar(() => acaoOffline('MOVIMENTAR', payload, `${e.descricao}: ${STATUS[e.status].rotulo} → ${STATUS[t.para].rotulo}${op!.envio ? ` (${op!.rotulo})` : ''}`));
-    if (r) { avisar(r.enfileirado ? 'Sem conexão: movimentação guardada na fila offline' : 'Movimentação registrada', r.enfileirado ? 'info' : 'ok'); onOk(); onFechar(); }
+    if (r) { avisar(r.enfileirado ? 'Sem conexão: movimentação guardada na fila offline' : `Movimentação registrada${r.resultado?.registro ? ` · registro ${r.resultado.registro}` : ''}`, r.enfileirado ? 'info' : 'ok'); onOk(); onFechar(); }
   };
   return (
     <Modal titulo="Movimentar equipamento" onFechar={onFechar} rodape={<><button className="btn" onClick={onFechar}>Cancelar</button><button className="btn primario" disabled={!op || !destinoOk || acao.enviando} onClick={enviar}>Registrar</button></>}>
@@ -437,11 +438,12 @@ function AbrirChamado({ e, onFechar, onOk }: { e: any; onFechar: () => void; onO
       `Chamado: ${e.descricao} – ${v.relato.slice(0, 60)}${transito ? ' (envio em trânsito)' : movimentacao === 'LAB_TI' ? ' (Laboratório TI)' : ''}`));
     if (!r) return;
     if (r.enfileirado) { avisar('Sem conexão: chamado guardado na fila offline', 'info'); onOk(); onFechar(); return; }
-    avisar(`Chamado nº ${r.resultado.numero} aberto` + (movimentacao === 'EXTERNA' && transito ? ' e equipamento enviado ao fornecedor'
+    avisar(`Chamado nº ${r.resultado.numero} aberto` + (r.resultado.registro ? ` · registro ${r.resultado.registro}` : '') + (movimentacao === 'EXTERNA' && transito ? ' e equipamento enviado ao fornecedor'
       : transito ? ' e equipamento enviado em trânsito' : movimentacao === 'LAB_TI' ? ' (Laboratório TI)' : '')); setResultado(r.resultado); onOk();
   };
   if (resultado) return (
     <Modal titulo={`Chamado nº ${resultado.numero} aberto`} onFechar={onFechar} rodape={<><Link para={'/chamados/' + resultado.id} className="btn">Ver chamado</Link><button className="btn primario" onClick={onFechar}>Fechar</button></>}>
+      {resultado.registro && <div className="muted small" style={{ marginBottom: 8 }}>Registro <Link para={'/registros/' + resultado.registro}>{resultado.registro}</Link> (use este número se precisar cancelar a abertura)</div>}
       {resultado.aviso_garantia && <div className="aviso ok">{resultado.aviso_garantia}</div>}
       {resultado.reincidente && <div className="aviso erro" role="alert">Reincidência: falha da mesma categoria neste equipamento dentro da janela configurada.</div>}
       {resultado.modelo_em_alerta && <div className="aviso atencao">Este modelo está acima do limite de falhas nesta categoria (possível problema de lote/fabricante).</div>}
@@ -496,7 +498,7 @@ function CancelarMovimentacao({ e, m, onFechar, onOk }: { e: any; m: any; onFech
   const mudaLoja = m.loja_origem_id && m.loja_origem_id !== e.loja_id;
   const enviar = async () => {
     const r = await acao.executar(() => api('POST', `/api/movimentacoes/${m.id}/cancelar`, { motivo }));
-    if (r) { avisar(`Movimentação cancelada: o equipamento voltou para ${STATUS[m.status_anterior].rotulo}`); onOk(); onFechar(); }
+    if (r) { avisar(`Movimentação cancelada: o equipamento voltou para ${STATUS[m.status_anterior].rotulo}${r.registro ? ` · registro ${r.registro}` : ''}`); onOk(); onFechar(); }
   };
   return (
     <Modal titulo="Cancelar movimentação" onFechar={onFechar} rodape={<><button className="btn" onClick={onFechar}>Voltar</button>

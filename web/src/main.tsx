@@ -14,6 +14,7 @@ import { Despesas } from './pages/Despesas';
 import { Cadastros, Usuarios, Parametros } from './pages/Cadastros';
 import { Fila } from './pages/Fila';
 import { Agenda } from './pages/Agenda';
+import { Registros } from './pages/Registros';
 import { AlertaAgenda } from './AlertaAgenda';
 import { Ic, type Icone as IconeT } from './icones';
 
@@ -70,6 +71,7 @@ function rota(caminho: string) {
     case 'parametros': return <Parametros />;
     case 'fila': return <Fila />;
     case 'agenda': return <Agenda />;
+    case 'registros': return <Registros numero={partes[1] ? decodeURIComponent(partes[1]) : undefined} />;
   }
   return <div className="card">Página não encontrada. <Link para="/">Voltar ao início</Link></div>;
 }
@@ -112,6 +114,7 @@ function MenuUsuario({ usuario, online, filaQtd, onSair }: { usuario: Usuario; o
             <button role="menuitem" onClick={() => ir('/custos')}><Ic.custos tamanho={18} />Custos</button>
             <button role="menuitem" onClick={() => ir('/despesas')}><Ic.custos tamanho={18} />Despesas por período</button>
             <button role="menuitem" onClick={() => ir('/fila')}><Ic.fila tamanho={18} />Fila offline</button>
+            <button role="menuitem" onClick={() => ir('/registros')}><Ic.busca tamanho={18} />Registros</button>
             <button role="menuitem" onClick={() => ir('/cadastros/lojas')}><Ic.cadastros tamanho={18} />Cadastros base</button>
             {pode('usuario.gerir') && <button role="menuitem" onClick={() => ir('/usuarios')}><Ic.usuarios tamanho={18} />Usuários</button>}
             <button role="menuitem" onClick={() => ir('/parametros')}><Ic.parametros tamanho={18} />Parâmetros</button>
@@ -220,6 +223,7 @@ function Shell({ usuario, onSair }: { usuario: Usuario; onSair: () => void }) {
             {item('/custos', 'Custos', Ic.custos)}
             {item('/despesas', 'Despesas por período', Ic.custos)}
             {item('/fila', 'Fila offline', Ic.fila, filaTotal)}
+            {item('/registros', 'Registros', Ic.busca)}
             <div className="nav-sec"><span>Cadastros</span></div>
             {item('/cadastros/lojas', 'Cadastros base', Ic.cadastros, 0, '/cadastros')}
             {item('/agenda', 'Agenda', Ic.agenda)}

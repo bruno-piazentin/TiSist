@@ -22,3 +22,4 @@
 20_pdv_fotos.sql
 21_atendimento_reserva.sql
 22_cancelar_movimentacao.sql
+23_registro.sql

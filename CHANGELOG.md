@@ -8,6 +8,30 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.15.0 (22/12/2026)
+
+- **Número de registro em cada operação** (etapa 1 do cancelamento por registro):
+  - Toda ação que grava algo ligado a um equipamento recebe um número de registro, por exemplo `2026-000123`.
+    Tudo o que a ação gravou leva o mesmo número: movimentações, chamado, custos, orçamento, baixa, cadastro de
+    equipamento e os itens do histórico.
+  - O número aparece na mensagem de confirmação (abrir chamado, movimentar, lançar custo, cancelar movimentação),
+    na janela do chamado aberto e em cada item do histórico do equipamento, com link para o registro.
+  - Registros feitos antes desta versão ficam sem número.
+- **Nova tela Registros** (menu Operação):
+  - lista os últimos registros;
+  - consulta pelo número (aceita `2026-000123` ou só `123`) e mostra tudo o que o registro fez.
+- **Cancelar registro** (só **Gestor de TI** e **Coordenador**):
+  - Desfaz de uma vez tudo o que o registro fez: as movimentações voltam (da mais nova para a mais antiga), os
+    custos são estornados e o chamado aberto por ele é cancelado.
+  - Antes de confirmar, a tela mostra o que vai acontecer ou por que não dá para cancelar. Exemplo: o
+    equipamento teve uma movimentação depois, de outro registro; nesse caso, cancele primeiro o registro mais novo.
+  - O cancelamento ganha o seu próprio número de registro e não pode ser cancelado. Um registro só é cancelado
+    uma vez.
+  - Nesta etapa ainda não são desfeitos por registro: orçamento, baixa e descarte, cadastro de equipamento,
+    encerramento de chamado e cancelamento de movimentação. A tela avisa quando o registro tem uma dessas ações.
+- O histórico do equipamento passa a mostrar a solicitação de baixa ou descarte e a rejeição.
+- Banco: script `db/23_registro.sql` (aplicado automaticamente pelo `sisti atualizar`).
+
 ## 1.14.0 (22/12/2026)
 
 - **Cancelar movimentação**: desfaz uma movimentação feita por engano, como um equipamento recebido como Ativo

@@ -192,10 +192,10 @@ export function rotasEquipamentos(r: Router) {
   r.get('/api/equipamentos/:id/historico', async ({ usuario, params }) => {
     const u = exigir(usuario);
     return tx(u.id, db => db.query(
-      `SELECT ev.id, ev.tipo, ev.payload, ev.ocorrido_em, ev.registrado_em, us.nome AS usuario,
+      `SELECT ev.id, ev.tipo, ev.payload, ev.ocorrido_em, ev.registrado_em, us.nome AS usuario, rg.numero AS registro,
               (ev.tipo = 'STATUS_ALTERADO' AND EXISTS (SELECT 1 FROM movimentacao_cancelamento mc
                  WHERE mc.movimentacao_id::text = ev.payload->>'movimentacao_id')) AS cancelada
-         FROM evento ev LEFT JOIN usuario us ON us.id = ev.usuario_id
+         FROM evento ev LEFT JOIN usuario us ON us.id = ev.usuario_id LEFT JOIN registro rg ON rg.id = ev.registro_id
         WHERE ev.equipamento_id = $1 ORDER BY ev.ocorrido_em DESC, ev.id DESC`, [params.id]));
   });
 
@@ -295,8 +295,11 @@ export function rotasEquipamentos(r: Router) {
       if (!e) throw new HttpError(404, 'Equipamento não encontrado');
       if (d.tipo === 'DESCARTE' && e.status !== 'BAIXADO') throw new HttpError(422, 'Descarte só para equipamento baixado');
       if (d.tipo === 'BAIXA' && ['BAIXADO', 'DESCARTADO'].includes(e.status)) throw new HttpError(422, 'Equipamento já baixado');
-      return db.one(`INSERT INTO solicitacao_baixa (equipamento_id, tipo, motivo, certificado, solicitante_id)
+      const s = await db.one(`INSERT INTO solicitacao_baixa (equipamento_id, tipo, motivo, certificado, solicitante_id)
                      VALUES ($1,$2,$3,$4,$5) RETURNING id`, [params.id, d.tipo, d.motivo, d.certificado, u.id]);
+      await registrarEvento(db, { tipo: 'BAIXA_SOLICITADA', entidade: 'baixa', entidadeId: s.id, equipamentoId: params.id,
+                                  payload: { tipo: d.tipo, motivo: d.motivo, certificado: d.certificado }, usuarioId: u.id });
+      return s;
     });
   });
 
@@ -323,6 +326,9 @@ export function rotasEquipamentos(r: Router) {
         await db.query(`SELECT fn_movimentar(gen_random_uuid(), $1, $2, $3, now(), $4, p_aprovador_id => $5, p_documento => $6)`,
                        [s.equipamento_id, s.tipo === 'BAIXA' ? 'BAIXADO' : 'DESCARTADO', s.solicitante_id,
                         `${s.motivo} | Aprovação: ${d.justificativa}`, u.id, s.certificado]);
+      } else {
+        await registrarEvento(db, { tipo: 'BAIXA_REJEITADA', entidade: 'baixa', entidadeId: s.id, equipamentoId: s.equipamento_id,
+                                    payload: { tipo: s.tipo, motivo: s.motivo, justificativa: d.justificativa }, usuarioId: u.id });
       }
       return { ok: true };
     });

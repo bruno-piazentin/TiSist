@@ -52,6 +52,8 @@ const PERMISSOES = {
   'movimentar':          ['GESTOR_TI', 'COORDENADOR', 'TECNICO', 'GERENTE_LOJA'],
   // cancelar movimentação feita por engano
   'movimentacao.cancelar': ['GESTOR_TI', 'COORDENADOR'],
+  // cancelar tudo o que um registro de operação fez
+  'registro.cancelar':   ['GESTOR_TI', 'COORDENADOR'],
   'orcamento.registrar': ['GESTOR_TI', 'COORDENADOR', 'TECNICO', 'COMPRAS'],
   'orcamento.aprovar':   ['GESTOR_TI', 'COORDENADOR', 'COMPRAS', 'DIRETORIA'],
   'baixa.solicitar':     ['GESTOR_TI', 'COORDENADOR', 'TECNICO'],

@@ -684,5 +684,71 @@ await caso('cancelar: com chamado desfaz as datas da movimentação; gerente nã
   assert.equal((await chamar(T, 'GET', '/api/chamados/' + c.dados.id)).dados.enviado_em, null, 'data de envio desfeita');
 });
 
+console.log('Registro de operação');
+await caso('abertura com envio: um registro; cancelar desfaz movimentações e cancela o chamado', async () => {
+  const cd = ref.lojas.find(l => l.codigo === 'CD1');
+  const id = await novoEquip();
+  const c = await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), equipamento_id: id, relato: 'Aberto no equipamento errado', local_atendimento: 'TRANSITO',
+    transito: { destino_tipo: 'LOJA', loja_destino_id: cd.id, documento: 'ROM 950' } });
+  assert.equal(c.status, 200, JSON.stringify(c.dados));
+  const numero = c.dados.registro;
+  assert.match(numero, /^\d{4}-\d{6}$/, 'resposta traz o número do registro');
+  assert.equal((await chamar(T, 'GET', '/api/equipamentos/' + id)).dados.status, 'TRANSITO');
+
+  const vistoTec = (await chamar(T, 'GET', '/api/registros/' + numero)).dados;
+  assert.ok(vistoTec.eventos.some(ev => ev.tipo === 'CHAMADO_ABERTO') && vistoTec.eventos.filter(ev => ev.tipo === 'STATUS_ALTERADO').length === 2,
+    'o registro reúne a abertura e as duas movimentações');
+  assert.equal(vistoTec.pode_cancelar, false, 'técnico não cancela registro');
+  assert.equal((await chamar(T, 'POST', `/api/registros/${numero}/cancelar`, { motivo: 'Técnico tentando' })).status, 403);
+  const curto = Number(numero.split('-')[1]);
+  assert.equal((await chamar(G, 'GET', '/api/registros/' + curto)).dados.numero, numero, 'aceita só o número, sem o ano');
+
+  const visto = (await chamar(G, 'GET', '/api/registros/' + numero)).dados;
+  assert.equal(visto.pode_cancelar, true); assert.equal(visto.bloqueio, null);
+  assert.deepEqual([visto.previa.movimentacoes, visto.previa.custos, visto.previa.chamados], [2, 0, 1], 'prévia');
+  assert.equal((await chamar(T, 'GET', '/api/equipamentos/' + id)).dados.status, 'TRANSITO', 'a prévia não muda nada');
+
+  const r = await chamar(G, 'POST', `/api/registros/${numero}/cancelar`, { motivo: 'Chamado aberto no equipamento errado' });
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+  assert.match(r.dados.registro, /^\d{4}-\d{6}$/); assert.notEqual(r.dados.registro, numero);
+  const e = (await chamar(T, 'GET', '/api/equipamentos/' + id)).dados;
+  assert.equal(e.status, 'ATIVO'); assert.equal(e.local_loja_id, L01.id); assert.equal(e.loja_id, L01.id);
+  assert.equal((await chamar(T, 'GET', '/api/chamados/' + c.dados.id)).dados.situacao, 'CANCELADO');
+  const depois = (await chamar(G, 'GET', '/api/registros/' + numero)).dados;
+  assert.equal(depois.cancelado?.numero, r.dados.registro); assert.equal(depois.pode_cancelar, false);
+  assert.equal((await chamar(G, 'POST', `/api/registros/${numero}/cancelar`, { motivo: 'De novo, de novo' })).status, 422, 'não cancela duas vezes');
+  const canc = await chamar(G, 'POST', `/api/registros/${r.dados.registro}/cancelar`, { motivo: 'Cancelar o cancelamento' });
+  assert.equal(canc.status, 422, 'o cancelamento não é cancelado');
+  assert.ok((await chamar(G, 'GET', '/api/registros')).dados.some(x => x.numero === numero && x.cancelado_por_numero === r.dados.registro));
+});
+await caso('registro: bloqueia com ação posterior de outro registro; custo é estornado', async () => {
+  const id = await novoEquip();
+  const c = await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), equipamento_id: id, relato: 'Registro com ação depois' });
+  assert.equal(c.status, 200);
+  const env = await chamar(T, 'POST', `/api/equipamentos/${id}/movimentar`, { id: randomUUID(), chamado_id: c.dados.id, status_novo: 'TRANSITO',
+    destino_tipo: 'FORNECEDOR', fornecedor_destino_id: forn.id, documento: 'NF-REM 951', motivo: 'Para bancada' });
+  assert.equal(env.status, 200);
+  const visto = (await chamar(G, 'GET', '/api/registros/' + c.dados.registro)).dados;
+  assert.match(visto.bloqueio || '', /outros registros/, 'prévia explica o bloqueio');
+  assert.equal((await chamar(G, 'POST', `/api/registros/${c.dados.registro}/cancelar`, { motivo: 'Tentando fora de ordem' })).status, 422);
+  // do mais novo para o mais antigo: primeiro o envio, depois a abertura
+  assert.equal((await chamar(G, 'POST', `/api/registros/${env.dados.registro}/cancelar`, { motivo: 'Envio por engano' })).status, 200);
+  assert.equal((await chamar(G, 'POST', `/api/registros/${c.dados.registro}/cancelar`, { motivo: 'Abertura por engano' })).status, 200);
+  assert.equal((await chamar(T, 'GET', '/api/equipamentos/' + id)).dados.status, 'ATIVO');
+
+  const custo = await chamar(G, 'POST', '/api/custos', { equipamento_id: id, tipo: 'PECA', valor: 123.45 });
+  assert.equal(custo.status, 200, JSON.stringify(custo.dados));
+  const rc = await chamar(G, 'POST', `/api/registros/${custo.dados.registro}/cancelar`, { motivo: 'Valor lançado no equipamento errado' });
+  assert.equal(rc.status, 200, JSON.stringify(rc.dados)); assert.equal(rc.dados.custos, 1);
+  const lanc = (await chamar(G, 'GET', '/api/custos?equipamento=' + id)).dados;
+  assert.ok(lanc.some(l => l.estorno_de === custo.dados.id && Number(l.valor) === -123.45), 'estorno lançado');
+
+  // cancelamento de movimentação ainda não é desfeito por registro
+  const m2 = await chamar(G, 'POST', `/api/equipamentos/${id}/movimentar`, { id: randomUUID(), status_novo: 'EM_RESERVA', motivo: 'Para reserva' });
+  const cm = await chamar(G, 'POST', `/api/movimentacoes/${m2.dados.id}/cancelar`, { motivo: 'Reserva por engano' });
+  assert.equal(cm.status, 200);
+  assert.match((await chamar(G, 'GET', '/api/registros/' + cm.dados.registro)).dados.bloqueio || '', /cancelamento de movimentação/);
+});
+
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

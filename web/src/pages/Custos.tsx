@@ -74,7 +74,7 @@ export function LancarCusto({ inicial = {}, rotuloEquip, onFechar, onOk }: { ini
   const procurar = async (t: string) => { setBusca(t); if (t.length >= 3) setAchados(await api('GET', '/api/equipamentos?limit=10&q=' + encodeURIComponent(t)).catch(() => [])); };
   const salvar = async () => {
     const r = await acao.executar(() => api('POST', '/api/custos', Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === '' ? null : x]))));
-    if (r) { avisar(r.aviso ? 'Custo lançado. Atenção: ' + r.aviso : 'Custo lançado', r.aviso ? 'erro' : 'ok'); onOk(); onFechar(); }
+    if (r) { const reg = r.registro ? ` · registro ${r.registro}` : ''; avisar(r.aviso ? 'Custo lançado' + reg + '. Atenção: ' + r.aviso : 'Custo lançado' + reg, r.aviso ? 'erro' : 'ok'); onOk(); onFechar(); }
   };
   return (
     <Modal titulo="Lançar custo real" onFechar={onFechar} rodape={<><button className="btn" onClick={onFechar}>Cancelar</button><button className="btn primario" disabled={acao.enviando || !v.equipamento_id || !v.valor} onClick={salvar}>Lançar</button></>}>
