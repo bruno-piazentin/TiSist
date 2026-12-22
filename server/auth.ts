@@ -54,6 +54,7 @@ const PERMISSOES = {
   'movimentacao.cancelar': ['GESTOR_TI', 'COORDENADOR'],
   // cancelar tudo o que um registro de operação fez
   'registro.cancelar':   ['GESTOR_TI', 'COORDENADOR'],
+  'nfe.importar':        ['ADMIN', 'GESTOR_TI', 'COORDENADOR'],   // cadastra equipamentos a partir da NF-e de compra
   'orcamento.registrar': ['GESTOR_TI', 'COORDENADOR', 'TECNICO', 'COMPRAS'],
   'orcamento.aprovar':   ['GESTOR_TI', 'COORDENADOR', 'COMPRAS', 'DIRETORIA'],
   'baixa.solicitar':     ['GESTOR_TI', 'COORDENADOR', 'TECNICO'],

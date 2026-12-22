@@ -6,6 +6,7 @@ import { aoMudarFila, cache, fila } from './offline';
 import { App, Link, Modal, PERFIL, irPara, useRota, type AppCtx, type Usuario } from './ui';
 import { Dashboard } from './pages/Dashboard';
 import { Equipamentos, EquipamentoDetalhe, EquipamentoNovo } from './pages/Equipamentos';
+import { ImportarNfe } from './pages/ImportarNfe';
 import { Chamados, ChamadoDetalhe } from './pages/Chamados';
 import { Aprovacoes } from './pages/Aprovacoes';
 import { Pdvs } from './pages/Pdvs';
@@ -60,6 +61,7 @@ function rota(caminho: string) {
   switch (partes[0]) {
     case 'equipamentos':
       if (partes[1] === 'novo') return <EquipamentoNovo />;
+      if (partes[1] === 'importar-nfe') return <ImportarNfe />;
       return partes[1] ? <EquipamentoDetalhe id={partes[1]} key={partes[1]} /> : <Equipamentos />;
     case 'chamados': return partes[1] ? <ChamadoDetalhe id={partes[1]} key={partes[1]} /> : <Chamados />;
     case 'pdvs': return <Pdvs />;

@@ -28,6 +28,8 @@ const novoEquipamento = z.object({
   status: z.enum(['ATIVO', 'EM_ESTOQUE', 'EM_RESERVA']).default('ATIVO'),
   confirmar_serie_outro_modelo: z.boolean().default(false),
 });
+export type NovoEquipamento = z.infer<typeof novoEquipamento>;
+export { novoEquipamento };
 
 export const movimentoSchema = z.object({
   id: uuid,                                     // UUID gerado no aparelho (idempotência)
@@ -133,6 +135,47 @@ async function ultimaMovimentacao(db: Db, u: Usuario, equipamentoId: string) {
   return m;
 }
 
+/**
+ * Grava um equipamento novo com as regras do cadastro (série gerada, série em outro modelo, garantia sugerida).
+ * Usada pelo cadastro manual e pela importação de NF-e (mesma transação, mesmo registro).
+ */
+export async function criarEquipamento(db: Db, usuarioId: string, d: NovoEquipamento & { nfe_chave?: string | null },
+                                       extraEvento: Record<string, unknown> = {}) {
+  const prod = await db.one('SELECT id, marca_id, fabricante_id, grupo_id, ativo_catalogo, garantia_meses FROM produto WHERE id = $1', [d.produto_id]);
+  if (!prod) throw new HttpError(422, 'Modelo inexistente');
+  if (!prod.ativo_catalogo) throw new HttpError(422, 'Modelo excluído (inativo) não aceita equipamento novo');
+  let serie = d.numero_serie;
+  let gerada = false;
+  if (!serie) { serie = 'INT-' + String((await db.one("SELECT nextval('seq_codigo_interno') AS n")).n).padStart(6, '0'); gerada = true; }
+  // Série igual em outro modelo: avisa e exige confirmação (no mesmo modelo, o banco bloqueia)
+  const outro = await db.one('SELECT e.id, p.modelo FROM equipamento e JOIN produto p ON p.id = e.produto_id WHERE e.numero_serie = $1 AND e.produto_id <> $2 AND e.status <> \'CANCELADO\'', [serie, d.produto_id]);
+  if (outro && !d.confirmar_serie_outro_modelo) {
+    throw new HttpError(409, `Série já cadastrada no modelo ${outro.modelo}. Confirme para continuar.`, { codigo: 'SERIE_OUTRO_MODELO' });
+  }
+  // Garantia sugerida = aquisição + garantia padrão do modelo
+  const garantiaInicio = d.garantia_inicio ?? d.data_aquisicao;
+  let garantiaFim = d.garantia_fim;
+  if (!garantiaFim && garantiaInicio) {
+    garantiaFim = (await db.one(`SELECT ($1::date + make_interval(months => $2))::date AS f`, [garantiaInicio, prod.garantia_meses])).f;
+  }
+  const row = await db.one(
+    `INSERT INTO equipamento (descricao, numero_serie, serie_gerada, produto_id, marca_id, fabricante_id, grupo_id, cor,
+        departamento_id, loja_id, status, local_tipo, local_loja_id, patrimonio, data_aquisicao, nota_fiscal, valor_aquisicao,
+        fornecedor_compra_id, garantia_inicio, garantia_fim, garantia_tipo, setor_instalacao, ponto_instalacao, ip, mac,
+        hostname, firmware_versao, reserva_id, responsavel_uso, nfe_chave)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+             (SELECT CASE WHEN tipo = 'CD' THEN 'CD' ELSE 'LOJA' END::tipo_local FROM loja WHERE id = $10), $10,
+             $12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
+     RETURNING id, numero_serie, qr_code`,
+    [d.descricao, serie, gerada, prod.id, prod.marca_id, prod.fabricante_id, prod.grupo_id, d.cor ?? null, d.departamento_id, d.loja_id,
+     d.status, d.patrimonio, d.data_aquisicao, d.nota_fiscal, d.valor_aquisicao, d.fornecedor_compra_id, garantiaInicio ?? null,
+     garantiaFim ?? null, d.garantia_tipo ?? (garantiaFim ? 'FABRICA' : null), d.setor_instalacao, d.ponto_instalacao, d.ip, d.mac,
+     d.hostname, d.firmware_versao, d.reserva_id, d.responsavel_uso, d.nfe_chave ?? null]);
+  await registrarEvento(db, { tipo: 'EQUIPAMENTO_CADASTRADO', entidade: 'equipamento', entidadeId: row.id, equipamentoId: row.id,
+                              payload: { ...d, numero_serie: serie, ...extraEvento }, usuarioId: usuarioId });
+  return row;
+}
+
 export function rotasEquipamentos(r: Router) {
   r.get('/api/equipamentos', async (ctx) => {
     const u = exigir(ctx.usuario);
@@ -203,41 +246,7 @@ export function rotasEquipamentos(r: Router) {
   r.post('/api/equipamentos', async ({ usuario, body }) => {
     const u = exigir(usuario, 'equipamento.gerir');
     const d = validar(novoEquipamento, body);
-    return tx(u.id, async db => {
-      const prod = await db.one('SELECT id, marca_id, fabricante_id, grupo_id, ativo_catalogo, garantia_meses FROM produto WHERE id = $1', [d.produto_id]);
-      if (!prod) throw new HttpError(422, 'Modelo inexistente');
-      if (!prod.ativo_catalogo) throw new HttpError(422, 'Modelo excluído (inativo) não aceita equipamento novo');
-      let serie = d.numero_serie;
-      let gerada = false;
-      if (!serie) { serie = 'INT-' + String((await db.one("SELECT nextval('seq_codigo_interno') AS n")).n).padStart(6, '0'); gerada = true; }
-      // Série igual em outro modelo: avisa e exige confirmação (no mesmo modelo, o banco bloqueia)
-      const outro = await db.one('SELECT e.id, p.modelo FROM equipamento e JOIN produto p ON p.id = e.produto_id WHERE e.numero_serie = $1 AND e.produto_id <> $2 AND e.status <> \'CANCELADO\'', [serie, d.produto_id]);
-      if (outro && !d.confirmar_serie_outro_modelo) {
-        throw new HttpError(409, `Série já cadastrada no modelo ${outro.modelo}. Confirme para continuar.`, { codigo: 'SERIE_OUTRO_MODELO' });
-      }
-      // Garantia sugerida = aquisição + garantia padrão do modelo
-      const garantiaInicio = d.garantia_inicio ?? d.data_aquisicao;
-      let garantiaFim = d.garantia_fim;
-      if (!garantiaFim && garantiaInicio) {
-        garantiaFim = (await db.one(`SELECT ($1::date + make_interval(months => $2))::date AS f`, [garantiaInicio, prod.garantia_meses])).f;
-      }
-      const row = await db.one(
-        `INSERT INTO equipamento (descricao, numero_serie, serie_gerada, produto_id, marca_id, fabricante_id, grupo_id, cor,
-            departamento_id, loja_id, status, local_tipo, local_loja_id, patrimonio, data_aquisicao, nota_fiscal, valor_aquisicao,
-            fornecedor_compra_id, garantia_inicio, garantia_fim, garantia_tipo, setor_instalacao, ponto_instalacao, ip, mac,
-            hostname, firmware_versao, reserva_id, responsavel_uso)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
-                 (SELECT CASE WHEN tipo = 'CD' THEN 'CD' ELSE 'LOJA' END::tipo_local FROM loja WHERE id = $10), $10,
-                 $12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
-         RETURNING id, numero_serie, qr_code`,
-        [d.descricao, serie, gerada, prod.id, prod.marca_id, prod.fabricante_id, prod.grupo_id, d.cor ?? null, d.departamento_id, d.loja_id,
-         d.status, d.patrimonio, d.data_aquisicao, d.nota_fiscal, d.valor_aquisicao, d.fornecedor_compra_id, garantiaInicio ?? null,
-         garantiaFim ?? null, d.garantia_tipo ?? (garantiaFim ? 'FABRICA' : null), d.setor_instalacao, d.ponto_instalacao, d.ip, d.mac,
-         d.hostname, d.firmware_versao, d.reserva_id, d.responsavel_uso]);
-      await registrarEvento(db, { tipo: 'EQUIPAMENTO_CADASTRADO', entidade: 'equipamento', entidadeId: row.id, equipamentoId: row.id,
-                                  payload: { ...d, numero_serie: serie }, usuarioId: u.id });
-      return row;
-    });
+    return tx(u.id, db => criarEquipamento(db, u.id, d));
   });
 
   r.put('/api/equipamentos/:id', async ({ usuario, params, body }) => {

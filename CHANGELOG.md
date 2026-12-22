@@ -8,6 +8,32 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.18.0 (22/12/2026)
+
+- **Importar NF-e** (Equipamentos → **Importar NF-e**), para Gestor de TI, Coordenador e Administrador: escolha o
+  **PDF da nota (DANFE)** ou o **XML da NF-e** e o sistema cadastra os equipamentos comprados.
+  - **Loja pelo CNPJ do destinatário.** Se nenhuma loja tiver o CNPJ, a tela pede para escolher.
+  - **Fornecedor pelo CNPJ do emitente.** Se ainda não existir, é cadastrado com a razão social da nota (tipo Peças,
+    não homologado); pelo XML, também com o endereço.
+  - **Fabricante, marca e modelo:** a nota não informa o fabricante, então a prévia pede marca e fabricante
+    (escolha um cadastrado ou digite um novo, que é cadastrado). Há um botão para usar o emitente como fabricante.
+    O modelo novo guarda o código do produto na nota: na próxima nota do mesmo fornecedor, o modelo é reconhecido.
+  - **Um equipamento por unidade comprada**, com número de série e patrimônio opcionais (sem série, código interno).
+  - **Custo:** o valor de compra de cada unidade (valor do item mais a parte de frete, seguro, IPI e outras despesas,
+    menos desconto) vai para o equipamento, com data de compra, nota fiscal e fornecedor. Ele aparece no relatório de
+    **Despesas por período** como compra de equipamentos, na loja da nota. Não é lançado como custo de manutenção.
+  - A garantia começa na emissão da nota e usa a garantia do modelo.
+  - Antes de gravar, a **prévia** mostra tudo para conferir e corrigir: grupo, departamento e cor já vêm sugeridos
+    pela descrição do produto, e dá para deixar de importar um item (ex.: frete ou acessório).
+  - **A mesma nota não entra duas vezes** (pela chave de acesso). Tudo fica num **registro só**: cancelar o registro
+    cancela os cadastros dos equipamentos e libera a nota para importar de novo. Fornecedor, fabricante, marca e
+    modelo cadastrados na importação continuam.
+  - No PDF, os dados são lidos do layout do DANFE e conferidos pelo dígito verificador da chave. Se algum campo não
+    for encontrado, a tela avisa. O XML traz os dados exatos.
+- **Correção:** equipamento com cadastro cancelado não aparece mais como compra no relatório de despesas.
+- **Banco de dados:** script `db/27_importacao_nfe.sql` (roda sozinho no `sisti atualizar`): guarda a chave da NF-e
+  no equipamento.
+
 ## 1.17.0 (22/12/2026)
 
 - **Cancelar registro de cadastro de equipamento e de entrada da nota** (etapa 3 do cancelamento por registro),

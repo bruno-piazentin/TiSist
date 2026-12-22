@@ -864,5 +864,73 @@ await caso('registro: entrada da nota é desfeita campo a campo; a alteração m
   assert.deepEqual([e.nota_fiscal, e.valor_aquisicao, e.data_aquisicao, e.status], [null, null, null, 'EM_RESERVA']);
 });
 
+console.log('Importação de NF-e');
+{
+  const dig = n => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
+  const comDv = c => { let s = 0, p = 2; for (let i = c.length - 1; i >= 0; i--) { s += Number(c[i]) * p; p = p === 9 ? 2 : p + 1; } const r = s % 11; return c + (r < 2 ? 0 : 11 - r); };
+  const emit = dig(14), numero = Number('7' + dig(5));
+  const chave = comDv('35' + '2612' + emit + '55' + '001' + String(numero).padStart(9, '0') + '1' + dig(8));
+  const lojas = (await chamar(A, 'GET', '/api/cadastros/lojas')).dados;
+  const L01c = lojas.find(l => l.codigo === 'L01');
+  const aut = ref.grupos.find(g => g.codigo === 'AUT');
+  const modelo = 'NFE-' + dig(6);
+  const corpo = (series) => ({
+    chave, numero, serie: 1, emissao: '2026-12-18', valor_total: 500, destinatario_cnpj: L01c.cnpj, loja_id: L01c.id,
+    emitente: { cnpj: emit, razao_social: 'Emitente Teste NF-e Ltda', cidade: 'São Paulo', uf: 'sp', cep: '05275-000' },
+    itens: [{ codigo: 'GAV-' + modelo, descricao_nf: 'Gaveta de dinheiro teste', ncm: '94037000', descricao: 'Gaveta teste NF-e',
+              departamento_id: caixa.id, cor: 'Preto', status: 'EM_ESTOQUE', valor_unitario: 250,
+              novo_modelo: { descricao: 'Gaveta de dinheiro teste', modelo, marca_nome: 'Marca NF-e ' + modelo, fabricante_nome: 'Fabricante NF-e ' + modelo, grupo_id: aut.id, garantia_meses: 6 },
+              unidades: series.map(s => ({ numero_serie: s, patrimonio: null })) }],
+  });
+  let imp;
+  await caso('NF-e: analisa a nota e acha a loja pelo CNPJ do destinatário', async () => {
+    const r = await chamar(G, 'POST', '/api/nfe/analisar', { chave, emitente_cnpj: emit, destinatario_cnpj: L01c.cnpj, itens: [{ codigo: 'X', descricao: 'Gaveta' }] });
+    assert.equal(r.status, 200, JSON.stringify(r.dados));
+    assert.equal(r.dados.loja?.id, L01c.id); assert.equal(r.dados.loja.pelo_destinatario, true);
+    assert.equal(r.dados.fornecedor, null, 'emitente ainda não é fornecedor'); assert.deepEqual(r.dados.ja_importada, []);
+  });
+  await caso('NF-e: técnico não importa nota', async () => {
+    assert.equal((await chamar(T, 'POST', '/api/nfe/importar', corpo(['S1']))).status, 403);
+  });
+  await caso('NF-e: série repetida na própria nota é recusada', async () => {
+    const r = await chamar(G, 'POST', '/api/nfe/importar', corpo(['REP-' + modelo, 'rep-' + modelo]));
+    assert.equal(r.status, 422, JSON.stringify(r.dados)); assert.match(r.dados.erro, /repetido/);
+  });
+  await caso('NF-e: importa com fornecedor, fabricante, marca e modelo novos, um equipamento por unidade', async () => {
+    const r = await chamar(G, 'POST', '/api/nfe/importar', corpo(['A-' + modelo, '']));
+    assert.equal(r.status, 200, JSON.stringify(r.dados)); imp = r.dados;
+    assert.equal(imp.equipamentos.length, 2); assert.equal(imp.fornecedor_criado, true); assert.equal(imp.modelos_criados, 1);
+    assert.match(imp.registro || '', /^\d{4}-\d{6}$/);
+    assert.match(imp.equipamentos[1].numero_serie, /^INT-/, 'unidade sem série recebe código interno');
+    const e = (await chamar(G, 'GET', '/api/equipamentos/' + imp.equipamentos[0].id)).dados;
+    assert.deepEqual([e.loja_id, e.status, e.nota_fiscal, Number(e.valor_aquisicao), e.data_aquisicao, e.fornecedor_compra_id],
+                     [L01c.id, 'EM_ESTOQUE', `NF-e ${numero} série 1`, 250, '2026-12-18', imp.fornecedor_id]);
+    assert.equal(e.garantia_fim, '2027-06-18', 'garantia do modelo novo (6 meses)');
+    const desp = (await chamar(C, 'GET', `/api/despesas?de=2026-12-01&ate=2026-12-31&origem=COMPRA&loja=${L01c.id}`)).dados;
+    const linhas = (desp.linhas || desp).filter(l => l.documento === `NF-e ${numero} série 1`);
+    assert.equal(linhas.length, 2, 'valor de compra entra nas despesas');
+  });
+  await caso('NF-e: a mesma nota não é importada duas vezes', async () => {
+    const r = await chamar(CO, 'POST', '/api/nfe/importar', corpo(['B-' + modelo]));
+    assert.equal(r.status, 409); assert.equal(r.dados.detalhes?.codigo, 'NFE_JA_IMPORTADA');
+    const a = await chamar(G, 'POST', '/api/nfe/analisar', { chave, emitente_cnpj: emit, destinatario_cnpj: L01c.cnpj, itens: [{ codigo: 'GAV-' + modelo, descricao: 'qualquer' }] });
+    assert.equal(a.dados.ja_importada.length, 2); assert.equal(a.dados.fornecedor?.razao_social, 'Emitente Teste NF-e Ltda');
+    assert.ok(a.dados.itens[0].produto_id, 'modelo reconhecido pelo código da nota');
+  });
+  await caso('NF-e: cancelar o registro cancela os cadastros, tira das despesas e libera a nota', async () => {
+    const c = await chamar(G, 'POST', `/api/registros/${imp.registro}/cancelar`, { motivo: 'Nota importada na loja errada' });
+    assert.equal(c.status, 200, JSON.stringify(c.dados)); assert.equal(c.dados.cadastros_cancelados, 2);
+    const desp = (await chamar(C, 'GET', `/api/despesas?de=2026-12-01&ate=2026-12-31&origem=COMPRA&loja=${L01c.id}`)).dados;
+    assert.equal((desp.linhas || desp).filter(l => l.documento === `NF-e ${numero} série 1`).length, 0, 'cadastro cancelado sai das despesas');
+    const a = (await chamar(G, 'POST', '/api/nfe/analisar', { chave, emitente_cnpj: emit, destinatario_cnpj: L01c.cnpj })).dados;
+    assert.deepEqual(a.ja_importada, []);
+    const prod = a.itens; // sem itens enviados
+    assert.deepEqual(prod, []);
+    const r = await chamar(G, 'POST', '/api/nfe/importar', corpo(['A-' + modelo]));
+    assert.equal(r.status, 200, 'reimporta com a mesma série: ' + JSON.stringify(r.dados));
+    assert.equal(r.dados.fornecedor_criado, false); assert.equal(r.dados.modelos_criados, 0, 'reaproveita marca e modelo');
+  });
+}
+
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

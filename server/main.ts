@@ -15,6 +15,7 @@ import { rotasDashboard } from './modules/dashboard';
 import { rotasSync } from './modules/sync';
 import { rotasAgenda } from './modules/agenda';
 import { rotasRegistros } from './modules/registros';
+import { rotasNfe } from './modules/nfe';
 import { rotasPdv } from './modules/pdv';
 import { rotasAnexos } from './modules/anexos';
 import { iniciarMonitorPdv, rotasMonitor, statusMonitor } from './monitor-pdv';
@@ -40,6 +41,7 @@ rotasAnexos(router);
 rotasConfiguracao(router, statusMonitor);
 rotasMonitor(router);
 rotasRegistros(router);
+rotasNfe(router);
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://localhost');

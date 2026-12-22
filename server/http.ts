@@ -107,7 +107,7 @@ export function tratarErro(res: ServerResponse, e: any) {
 }
 
 const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
   '.ico': 'image/x-icon', '.map': 'application/json',
 };
@@ -119,7 +119,7 @@ export function servirEstatico(res: ServerResponse, raiz: string, caminho: strin
   if (!existsSync(arquivo)) { res.writeHead(404); res.end('Front-end não compilado. Rode: npm run build'); return; }
   const ext = extname(arquivo);
   // app.js/styles.css não têm versão no nome: o navegador revalida sempre para não exibir versão antiga após atualização
-  const cache = ['.html', '.js', '.css', '.webmanifest'].includes(ext) ? 'no-cache' : 'public, max-age=3600';
+  const cache = ['.html', '.js', '.mjs', '.css', '.webmanifest'].includes(ext) ? 'no-cache' : 'public, max-age=3600';
   res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache });
   createReadStream(arquivo).pipe(res);
 }

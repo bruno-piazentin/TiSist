@@ -25,6 +25,7 @@ export function Equipamentos() {
         <div className="acoes">
           <button className="btn" onClick={() => setLer(true)}>Ler código</button>
           <button className="btn" onClick={() => baixarCsv(`/api/equipamentos?${params}`, 'equipamentos').catch(e => avisar(e.message, 'erro'))}>Exportar CSV</button>
+          {pode('nfe.importar') && <button className="btn" onClick={() => navegar('/equipamentos/importar-nfe')}>Importar NF-e</button>}
           {pode('equipamento.gerir') && <button className="btn primario" onClick={() => navegar('/equipamentos/novo')}>Novo equipamento</button>}
         </div>
       </div>

@@ -45,7 +45,7 @@ const SQL = `
            e.loja_id, e.departamento_id, e.fornecedor_compra_id, e.id, NULL::uuid,
            e.nota_fiscal, NULL
       FROM equipamento e
-     WHERE e.valor_aquisicao > 0 AND e.data_aquisicao BETWEEN $1::date AND $2::date
+     WHERE e.valor_aquisicao > 0 AND e.status <> 'CANCELADO' AND e.data_aquisicao BETWEEN $1::date AND $2::date
   )
   SELECT d.*, l.codigo AS loja_codigo, l.nome_fantasia AS loja, dp.nome AS departamento, f.razao_social AS fornecedor,
          eq.descricao AS equipamento, eq.numero_serie, ch.numero AS chamado_numero

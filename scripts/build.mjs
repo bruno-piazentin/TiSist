@@ -23,6 +23,9 @@ const web = {
 
 mkdirSync('dist/web', { recursive: true });
 for (const f of ['index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'sisti.ico', 'styles.css']) cpSync(`web/${f}`, `dist/web/${f}`);
+// Leitor de PDF (pdf.js, versão legacy para navegadores mais antigos): carregado só na importação de NF-e
+mkdirSync('dist/web/pdfjs', { recursive: true });
+for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) cpSync(`node_modules/pdfjs-dist/legacy/build/${f}`, `dist/web/pdfjs/${f}`);
 
 // Service worker com versão = hash dos arquivos (força atualização do cache a cada build)
 function gerarSw() {
