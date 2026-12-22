@@ -47,8 +47,9 @@ export function rotasCustos(r: Router) {
     }), body);
     return tx(u.id, async db => {
       // loja e departamento da data do lançamento
-      const e = await db.one('SELECT loja_id, departamento_id FROM equipamento WHERE id = $1', [d.equipamento_id]);
+      const e = await db.one('SELECT loja_id, departamento_id, status FROM equipamento WHERE id = $1', [d.equipamento_id]);
       if (!e) throw new HttpError(404, 'Equipamento não encontrado');
+      if (e.status === 'CANCELADO') throw new HttpError(422, 'Equipamento com cadastro cancelado não recebe custo');
       let orcamentoId = d.orcamento_id;
       if (d.chamado_id && !orcamentoId) {
         orcamentoId = (await db.one(`SELECT id FROM orcamento WHERE chamado_id = $1 AND status = 'APROVADO'`, [d.chamado_id]))?.id ?? null;

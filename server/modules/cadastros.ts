@@ -27,7 +27,7 @@ interface Entidade {
   uso: Uso[];         // consultas com $1 = id do registro, devolvem count(*)
 }
 
-const EQUIP_EM_USO = "status NOT IN ('BAIXADO','DESCARTADO')";
+const EQUIP_EM_USO = "status NOT IN ('BAIXADO','DESCARTADO','CANCELADO')";
 // Equipamento em trânsito cujo último envio tem este destino ($2 = coluna de destino)
 const emTransitoPara = (coluna: string) => `SELECT count(*) FROM equipamento e WHERE e.status = 'TRANSITO'
   AND (SELECT m.${coluna} FROM movimentacao m WHERE m.equipamento_id = e.id

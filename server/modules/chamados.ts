@@ -41,7 +41,7 @@ export async function abrirChamado(db: Db, u: Usuario, d: AbrirChamado) {
                             JOIN produto p ON p.id = e.produto_id JOIN grupo_produto g ON g.id = e.grupo_id
                            WHERE e.id = $1`, [d.equipamento_id]);
   if (!e) throw new HttpError(404, 'Equipamento não encontrado ou sem acesso');
-  if (['BAIXADO', 'DESCARTADO'].includes(e.status)) throw new HttpError(422, 'Não é possível abrir chamado para equipamento baixado ou descartado');
+  if (['BAIXADO', 'DESCARTADO', 'CANCELADO'].includes(e.status)) throw new HttpError(422, 'Não é possível abrir chamado para equipamento baixado, descartado ou com cadastro cancelado');
   if (d.tipo === 'CORRETIVA') {
     const aberto = await db.one(`SELECT numero FROM chamado WHERE equipamento_id = $1 AND tipo = 'CORRETIVA'
                                    AND situacao NOT IN ('ENCERRADO','CANCELADO')`, [e.id]);

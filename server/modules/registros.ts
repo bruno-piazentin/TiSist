@@ -1,4 +1,4 @@
-// Registros de operação: consulta do que um registro fez e cancelamento por registro (etapas 1 e 2).
+// Registros de operação: consulta do que um registro fez e cancelamento por registro (etapas 1, 2 e 3).
 // O número nasce no banco (db/23_registro.sql; o que cada registro alterou fica em registro_alteracao, db/24) na primeira gravação de cada transação.
 import { z } from 'zod';
 import { tx, type Db } from '../db';

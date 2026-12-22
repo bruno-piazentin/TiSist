@@ -143,6 +143,7 @@ export function rotasEquipamentos(r: Router) {
     if (q.get('q')) add(`(e.descricao ILIKE ? OR e.numero_serie ILIKE $${p.length + 1} OR e.patrimonio ILIKE $${p.length + 1} OR p.modelo ILIKE $${p.length + 1} OR e.ponto_instalacao ILIKE $${p.length + 1})`, `%${q.get('q')}%`);
     if (q.get('loja')) add('e.loja_id = ?', q.get('loja'));
     if (q.get('status')) add('e.status = ANY(?::status_equipamento[])', q.get('status')!.split(','));
+    else filtros.push("e.status <> 'CANCELADO'");   // cadastro cancelado só aparece filtrando por ele
     if (q.get('produto')) add('e.produto_id = ?', q.get('produto'));
     if (q.get('grupo')) add('e.grupo_id = ?', q.get('grupo'));
     if (q.get('departamento')) add('e.departamento_id = ?', q.get('departamento'));
@@ -164,7 +165,7 @@ export function rotasEquipamentos(r: Router) {
   // Leitura de QR code / patrimônio / série
   r.get('/api/equipamentos/busca/:codigo', async ({ usuario, params }) => {
     const u = exigir(usuario);
-    const e = await tx(u.id, db => db.one(`${SELECT_EQUIP} WHERE e.qr_code = $1 OR e.patrimonio = $1 OR e.numero_serie = $1 LIMIT 1`, [params.codigo]));
+    const e = await tx(u.id, db => db.one(`${SELECT_EQUIP} WHERE e.qr_code = $1 OR e.patrimonio = $1 OR e.numero_serie = $1 ORDER BY (e.status = 'CANCELADO') LIMIT 1`, [params.codigo]));
     if (!e) throw new HttpError(404, 'Equipamento não encontrado');
     return e;
   });
@@ -210,7 +211,7 @@ export function rotasEquipamentos(r: Router) {
       let gerada = false;
       if (!serie) { serie = 'INT-' + String((await db.one("SELECT nextval('seq_codigo_interno') AS n")).n).padStart(6, '0'); gerada = true; }
       // Série igual em outro modelo: avisa e exige confirmação (no mesmo modelo, o banco bloqueia)
-      const outro = await db.one('SELECT e.id, p.modelo FROM equipamento e JOIN produto p ON p.id = e.produto_id WHERE e.numero_serie = $1 AND e.produto_id <> $2', [serie, d.produto_id]);
+      const outro = await db.one('SELECT e.id, p.modelo FROM equipamento e JOIN produto p ON p.id = e.produto_id WHERE e.numero_serie = $1 AND e.produto_id <> $2 AND e.status <> \'CANCELADO\'', [serie, d.produto_id]);
       if (outro && !d.confirmar_serie_outro_modelo) {
         throw new HttpError(409, `Série já cadastrada no modelo ${outro.modelo}. Confirme para continuar.`, { codigo: 'SERIE_OUTRO_MODELO' });
       }
@@ -254,9 +255,9 @@ export function rotasEquipamentos(r: Router) {
       const novaSerie = s.numero_serie !== undefined && s.numero_serie !== atual.numero_serie ? s.numero_serie : null;
       if (novaSerie) {
         if (!pode(u, 'equipamento.serie')) throw new HttpError(403, 'Só Gestor de TI ou Coordenador podem alterar o número de série');
-        const mesmo = await db.one('SELECT id FROM equipamento WHERE numero_serie = $1 AND produto_id = $2 AND id <> $3', [novaSerie, atual.produto_id, params.id]);
+        const mesmo = await db.one("SELECT id FROM equipamento WHERE numero_serie = $1 AND produto_id = $2 AND id <> $3 AND status <> 'CANCELADO'", [novaSerie, atual.produto_id, params.id]);
         if (mesmo) throw new HttpError(409, 'Já existe outro equipamento deste modelo com esta série');
-        const outro = await db.one('SELECT p.modelo FROM equipamento e JOIN produto p ON p.id = e.produto_id WHERE e.numero_serie = $1 AND e.produto_id <> $2 LIMIT 1', [novaSerie, atual.produto_id]);
+        const outro = await db.one("SELECT p.modelo FROM equipamento e JOIN produto p ON p.id = e.produto_id WHERE e.numero_serie = $1 AND e.produto_id <> $2 AND e.status <> 'CANCELADO' LIMIT 1", [novaSerie, atual.produto_id]);
         if (outro && !s.confirmar_serie_outro_modelo) {
           throw new HttpError(409, `Série já cadastrada no modelo ${outro.modelo}. Confirme para continuar.`, { codigo: 'SERIE_OUTRO_MODELO' });
         }
@@ -294,6 +295,7 @@ export function rotasEquipamentos(r: Router) {
       const e = await db.one('SELECT status FROM equipamento WHERE id = $1', [params.id]);
       if (!e) throw new HttpError(404, 'Equipamento não encontrado');
       if (d.tipo === 'DESCARTE' && e.status !== 'BAIXADO') throw new HttpError(422, 'Descarte só para equipamento baixado');
+      if (e.status === 'CANCELADO') throw new HttpError(422, 'Equipamento com cadastro cancelado');
       if (d.tipo === 'BAIXA' && ['BAIXADO', 'DESCARTADO'].includes(e.status)) throw new HttpError(422, 'Equipamento já baixado');
       const s = await db.one(`INSERT INTO solicitacao_baixa (equipamento_id, tipo, motivo, certificado, solicitante_id)
                      VALUES ($1,$2,$3,$4,$5) RETURNING id`, [params.id, d.tipo, d.motivo, d.certificado, u.id]);

@@ -822,5 +822,47 @@ await caso('registro: baixa rejeitada e aprovada voltam para aprovação; quem a
   assert.equal((await chamar(T, 'POST', `/api/equipamentos/${id}/baixa`, { tipo: 'BAIXA', motivo: 'Novo pedido depois do cancelamento' })).status, 200);
 });
 
+console.log('Registro de operação: cadastro e entrada da nota');
+await caso('registro: cadastro cancelado sai das listas e libera a série; ação posterior precisa ser cancelada antes', async () => {
+  const serie = 'CANC-' + randomUUID().slice(0, 8);
+  const novo = { descricao: 'Cadastrado por engano', numero_serie: serie, patrimonio: 'PAT-' + serie, produto_id: pdv.id, loja_id: L01.id, departamento_id: caixa.id, status: 'ATIVO' };
+  const cad = await chamar(T, 'POST', '/api/equipamentos', novo);
+  assert.equal(cad.status, 200, JSON.stringify(cad.dados));
+  assert.match(cad.dados.registro, /^\d{4}-\d{6}$/, 'cadastro traz o registro');
+  const c = await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), equipamento_id: cad.dados.id, relato: 'Chamado no cadastro errado' });
+  assert.equal(c.status, 200);
+  assert.match((await chamar(G, 'GET', '/api/registros/' + cad.dados.registro)).dados.bloqueio || '', /outros registros/);
+  assert.equal((await chamar(G, 'POST', `/api/registros/${c.dados.registro}/cancelar`, { motivo: 'Chamado no cadastro errado' })).status, 200);
+  const visto = (await chamar(G, 'GET', '/api/registros/' + cad.dados.registro)).dados;
+  assert.equal(visto.bloqueio, null, visto.bloqueio); assert.equal(visto.previa.cadastros_cancelados, 1);
+  const r = await chamar(G, 'POST', `/api/registros/${cad.dados.registro}/cancelar`, { motivo: 'Série digitada errada' });
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+  assert.equal((await chamar(T, 'GET', '/api/equipamentos/' + cad.dados.id)).dados.status, 'CANCELADO');
+  assert.ok(!(await chamar(T, 'GET', `/api/equipamentos?q=${serie}`)).dados.some(e => e.id === cad.dados.id), 'fora da lista');
+  assert.ok((await chamar(T, 'GET', `/api/equipamentos?q=${serie}&status=CANCELADO`)).dados.some(e => e.id === cad.dados.id), 'aparece filtrando por ele');
+  assert.equal((await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), equipamento_id: cad.dados.id, relato: 'Chamado em cancelado' })).status, 422);
+  assert.equal((await chamar(T, 'PUT', '/api/equipamentos/' + cad.dados.id, { descricao: 'Tentando editar' })).status, 422);
+  const denovo = await chamar(T, 'POST', '/api/equipamentos', novo);
+  assert.equal(denovo.status, 200, 'mesma série e patrimônio no cadastro correto: ' + JSON.stringify(denovo.dados));
+});
+await caso('registro: entrada da nota é desfeita campo a campo; a alteração mais nova antes', async () => {
+  const id = await novoEquip();
+  const n1 = await chamar(G, 'PUT', '/api/equipamentos/' + id, { nota_fiscal: 'NF 1001', valor_aquisicao: 2500, data_aquisicao: '2026-11-10' });
+  assert.equal(n1.status, 200, JSON.stringify(n1.dados)); assert.match(n1.dados.registro || '', /^\d{4}-\d{6}$/, 'alteração gera registro');
+  const mov = await chamar(G, 'POST', `/api/equipamentos/${id}/movimentar`, { id: randomUUID(), status_novo: 'EM_RESERVA', motivo: 'Para reserva' });
+  assert.equal(mov.status, 200);
+  const n2 = await chamar(G, 'PUT', '/api/equipamentos/' + id, { nota_fiscal: 'NF 1002' });
+  assert.equal(n2.status, 200);
+  const b1 = (await chamar(G, 'GET', '/api/registros/' + n1.dados.registro)).dados.bloqueio || '';
+  assert.match(b1, /nota fiscal/, 'a nota foi alterada depois: ' + b1);
+  const r2 = await chamar(G, 'POST', `/api/registros/${n2.dados.registro}/cancelar`, { motivo: 'Número da nota errado' });
+  assert.equal(r2.status, 200, JSON.stringify(r2.dados)); assert.equal(r2.dados.equipamentos, 1);
+  assert.equal((await chamar(G, 'GET', '/api/equipamentos/' + id)).dados.nota_fiscal, 'NF 1001');
+  const r1 = await chamar(G, 'POST', `/api/registros/${n1.dados.registro}/cancelar`, { motivo: 'Nota lançada no equipamento errado' });
+  assert.equal(r1.status, 200, 'a movimentação posterior não impede: ' + JSON.stringify(r1.dados));
+  const e = (await chamar(G, 'GET', '/api/equipamentos/' + id)).dados;
+  assert.deepEqual([e.nota_fiscal, e.valor_aquisicao, e.data_aquisicao, e.status], [null, null, null, 'EM_RESERVA']);
+});
+
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

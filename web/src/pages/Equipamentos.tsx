@@ -131,7 +131,7 @@ export function EquipamentoNovo() {
         throw e;
       }
     });
-    if (r) { avisar(`Equipamento cadastrado (${r.numero_serie})`); navegar('/equipamentos/' + r.id); }
+    if (r) { avisar(`Equipamento cadastrado (${r.numero_serie})${r.registro ? ` · registro ${r.registro}` : ''}`); navegar('/equipamentos/' + r.id); }
   };
 
   return (
@@ -191,9 +191,22 @@ export const TITULO_EVENTO: Record<string, string> = {
   CUSTO_LANCADO: 'Custo lançado', CUSTO_ESTORNADO: 'Custo estornado', ESTORNO_MOTIVO: 'Motivo do estorno', CADASTRO_ALTERADO: 'Alteração cadastral', EQUIPAMENTO_CADASTRADO: 'Equipamento cadastrado',
   MOVIMENTACAO_CANCELADA: 'Movimentação cancelada', BAIXA_SOLICITADA: 'Baixa ou descarte solicitado', BAIXA_REJEITADA: 'Baixa ou descarte rejeitado',
   ORCAMENTO_CANCELADO: 'Orçamento cancelado', ORCAMENTO_RESTAURADO: 'Decisão do orçamento desfeita', CHAMADO_RESTAURADO: 'Situação do chamado restaurada',
-  BAIXA_CANCELADA: 'Pedido de baixa ou descarte cancelado', BAIXA_REABERTA: 'Baixa ou descarte voltou para aprovação',
+  CADASTRO_CANCELADO: 'Cadastro do equipamento cancelado', BAIXA_CANCELADA: 'Pedido de baixa ou descarte cancelado', BAIXA_REABERTA: 'Baixa ou descarte voltou para aprovação',
 };
 function classeEvento(t: string) { return t.startsWith('CUSTO') || t === 'ESTORNO_MOTIVO' ? 't-custo' : t.startsWith('ORCAMENTO') ? 't-orc' : t.startsWith('CHAMADO') || t === 'DIAGNOSTICO_REGISTRADO' ? 't-cham' : t.startsWith('CADASTRO') || t === 'EQUIPAMENTO_CADASTRADO' ? 't-cad' : ''; }
+
+const CAMPO_CADASTRO: Record<string, string> = {
+  descricao: 'Descrição', cor: 'Cor', departamento_id: 'Departamento', responsavel_uso: 'Responsável', ponto_instalacao: 'Ponto de instalação',
+  setor_instalacao: 'Setor', numero_serie: 'Nº de série', patrimonio: 'Patrimônio', data_aquisicao: 'Data de compra', nota_fiscal: 'Nota fiscal',
+  valor_aquisicao: 'Valor de compra', fornecedor_compra_id: 'Fornecedor da compra', garantia_inicio: 'Início da garantia', garantia_fim: 'Fim da garantia',
+  garantia_tipo: 'Tipo de garantia', ip: 'IP', mac: 'MAC', hostname: 'Hostname', firmware_versao: 'Versão do firmware', reserva_id: 'Reserva',
+};
+function valorCampo(k: string, v: unknown) {
+  if (v === null || v === undefined || v === '') return '—';
+  if (k === 'valor_aquisicao') return moeda(v);
+  if (k === 'data_aquisicao' || k.startsWith('garantia_') && k !== 'garantia_tipo') return data(v);
+  return String(v);
+}
 
 export function DescricaoEvento({ ev }: { ev: any }) {
   const p = ev.payload || {};
@@ -202,6 +215,7 @@ export function DescricaoEvento({ ev }: { ev: any }) {
       <div className="small" style={{ marginTop: 4 }}>Motivo do cancelamento: {p.motivo}</div>
       <div className="small muted">Cancelou a movimentação de {dataHora(p.ocorrido_em_original)}{p.motivo_original ? ` (${p.motivo_original})` : ''}</div></div>);
   if (ev.tipo.startsWith('BAIXA_')) return <div className="small">{p.tipo === 'DESCARTE' ? 'Descarte' : 'Baixa'}: {p.motivo}{p.justificativa ? ` · justificativa: ${p.justificativa}` : ''}</div>;
+  if (ev.tipo === 'CADASTRO_CANCELADO') return <div className="small">{p.motivo}<div className="muted">{p.patrimonio ? `A série ${p.numero_serie} e o patrimônio ${p.patrimonio} ficam livres` : `A série ${p.numero_serie} fica livre`} para um cadastro correto.</div></div>;
   if (ev.tipo === 'STATUS_ALTERADO') return (
     <div style={ev.cancelada ? { textDecoration: 'line-through', opacity: .65 } : undefined}><span className="transicao"><Pill mapa={STATUS} valor={p.status_anterior} /> → <Pill mapa={STATUS} valor={p.status_novo} /></span>
       {p.motivo && <div className="small" style={{ marginTop: 4 }}>{p.motivo}</div>}{p.documento && <div className="small muted">Documento: {p.documento}</div>}</div>);
@@ -211,7 +225,9 @@ export function DescricaoEvento({ ev }: { ev: any }) {
   if (ev.tipo === 'CHAMADO_RESTAURADO') return <div className="small">Nº {p.numero} · <span className="transicao"><Pill mapa={SITUACAO_CHAMADO} valor={p.situacao_anterior} /> → <Pill mapa={SITUACAO_CHAMADO} valor={p.situacao_nova} /></span></div>;
   if (ev.tipo === 'CHAMADO_ABERTO') return <div className="small">Nº {p.numero} · {p.relato}{p.reincidente && <span className="pill p-vermelho" style={{ marginLeft: 6 }}>reincidente</span>}{p.em_garantia && <span className="pill p-verde" style={{ marginLeft: 6 }}>em garantia</span>}</div>;
   if (ev.tipo.startsWith('CHAMADO') || ev.tipo === 'DIAGNOSTICO_REGISTRADO') return <div className="small">Nº {p.numero}{p.causa_raiz ? ` · causa: ${p.causa_raiz}` : ''}{p.diagnostico ? ` · ${p.diagnostico}` : ''}</div>;
-  if (ev.tipo === 'CADASTRO_ALTERADO' && p.anterior) return <div className="small">{Object.keys(p.novo || {}).filter(k => JSON.stringify(p.anterior[k]) !== JSON.stringify(p.novo[k])).map(k => <div key={k}>{k}: <s className="muted">{String(p.anterior[k] ?? '—')}</s> → {String(p.novo[k] ?? '—')}</div>)}</div>;
+  if (ev.tipo === 'CADASTRO_ALTERADO' && p.anterior) return <div className="small">{Object.keys(p.novo || {}).filter(k => JSON.stringify(p.anterior[k]) !== JSON.stringify(p.novo[k])).map(k => k.endsWith('_id')
+    ? <div key={k}>{CAMPO_CADASTRO[k] || k}: alterado</div>
+    : <div key={k}>{CAMPO_CADASTRO[k] || k}: <s className="muted">{valorCampo(k, p.anterior[k])}</s> → {valorCampo(k, p.novo[k])}</div>)}</div>;
   return null;
 }
 
@@ -240,13 +256,14 @@ export function EquipamentoDetalhe({ id }: { id: string }) {
             </div>
             <div className="acoes">
               <Pill mapa={STATUS} valor={e.status} />
-              {pode('chamado.abrir') && !e.chamado_aberto && !['BAIXADO', 'DESCARTADO'].includes(e.status) && <button className="btn primario" onClick={() => setModal('chamado')}>Abrir chamado</button>}
+              {pode('chamado.abrir') && !e.chamado_aberto && !['BAIXADO', 'DESCARTADO', 'CANCELADO'].includes(e.status) && <button className="btn primario" onClick={() => setModal('chamado')}>Abrir chamado</button>}
               {pode('movimentar') && transicoes.length > 0 && (usuario.perfil !== 'GERENTE_LOJA' || ['TRANSITO', 'EM_MANUTENCAO'].includes(e.status)) && <button className="btn" onClick={() => setModal('mov')}>Movimentar</button>}
-              {pode('equipamento.gerir') && !offline && <button className="btn" onClick={() => setModal('editar')}>Editar</button>}
-              {pode('baixa.solicitar') && !offline && !e.baixa_pendente && !['DESCARTADO'].includes(e.status) && <button className="btn perigo" onClick={() => setModal('baixa')}>{e.status === 'BAIXADO' ? 'Solicitar descarte' : 'Solicitar baixa'}</button>}
+              {pode('equipamento.gerir') && !offline && e.status !== 'CANCELADO' && <button className="btn" onClick={() => setModal('editar')}>Editar</button>}
+              {pode('baixa.solicitar') && !offline && !e.baixa_pendente && !['DESCARTADO', 'CANCELADO'].includes(e.status) && <button className="btn perigo" onClick={() => setModal('baixa')}>{e.status === 'BAIXADO' ? 'Solicitar descarte' : 'Solicitar baixa'}</button>}
             </div>
           </div>
           {offline && <div className="aviso atencao">Exibindo cópia guardada no aparelho.</div>}
+          {e.status === 'CANCELADO' && <div className="aviso atencao">Este cadastro foi cancelado (feito por engano). Ele fica só para consulta do histórico e não entra nas listas nem nas contagens.</div>}
           {e.chamado_aberto && <div className="aviso info">Chamado <Link para={'/chamados/' + e.chamado_aberto.id}>nº {e.chamado_aberto.numero}</Link> em andamento ({SITUACAO_CHAMADO[e.chamado_aberto.situacao]?.rotulo}).</div>}
           {e.baixa_pendente && <div className="aviso atencao">Solicitação de {e.baixa_pendente.tipo.toLowerCase()} aguardando aprovação: {e.baixa_pendente.motivo}</div>}
           {e.custo?.sugerir_substituicao && <div className="aviso erro" role="alert">Custo acumulado já atingiu {num(e.custo.pct_aquisicao, 0)}% do valor de compra: avaliar substituição.</div>}
@@ -560,7 +577,7 @@ function EditarEquipamento({ e, onFechar, onOk }: { e: any; onFechar: () => void
         throw x;
       }
     });
-    if (ok) { avisar('Dados atualizados'); onOk(); onFechar(); }
+    if (ok) { avisar('Dados atualizados' + ((ok as any).registro ? ` · registro ${(ok as any).registro}` : '')); onOk(); onFechar(); }
   };
   const texto = (c: string, r: string, tipo = 'text') => <Campo rotulo={r}><input type={tipo} value={v[c]} onChange={set(c)} /></Campo>;
   return (

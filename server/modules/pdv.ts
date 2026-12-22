@@ -69,7 +69,7 @@ export function rotasPdv(r: Router) {
               pr.modelo, pr.descricao AS produto, g.nome AS grupo, m.nome AS marca
          FROM equipamento e
          JOIN produto pr ON pr.id = e.produto_id JOIN grupo_produto g ON g.id = e.grupo_id JOIN marca m ON m.id = e.marca_id
-        WHERE e.loja_id = $1 AND e.status NOT IN ('BAIXADO', 'DESCARTADO')
+        WHERE e.loja_id = $1 AND e.status NOT IN ('BAIXADO', 'DESCARTADO', 'CANCELADO')
           AND NOT EXISTS (SELECT 1 FROM pdv p WHERE p.id IS DISTINCT FROM $2::uuid
                             AND e.id IN (${COLUNAS.map(c => 'p.' + c).join(', ')}))
         ORDER BY g.nome, pr.descricao, e.numero_serie`, [loja, pdvId || null]));

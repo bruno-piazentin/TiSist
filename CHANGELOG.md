@@ -8,6 +8,28 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.17.0 (22/12/2026)
+
+- **Cancelar registro de cadastro de equipamento e de entrada da nota** (etapa 3 do cancelamento por registro),
+  só **Gestor de TI** e **Coordenador**:
+  - **Cadastro de equipamento:** o equipamento não pode ser excluído (o histórico aponta para ele), então fica com
+    o novo status **Cadastro cancelado**. Ele sai das listas, dos painéis e das contagens, não aceita chamado, custo,
+    movimentação, baixa nem edição, e a **série e o patrimônio ficam livres** para o cadastro correto. Para ver os
+    cadastros cancelados, filtre a lista de equipamentos por esse status.
+  - **Entrada da nota e outras alterações de cadastro:** os campos alterados (nota fiscal, data e valor de compra,
+    fornecedor da compra, garantia, série, patrimônio, departamento etc.) voltam a como estavam.
+  - Se o mesmo campo foi alterado de novo depois, a alteração mais nova precisa ser cancelada antes. Movimentações
+    posteriores não impedem cancelar uma alteração de cadastro.
+  - Se o equipamento cadastrado por engano for a reserva de outro, tire o vínculo antes.
+- **Toda alteração de cadastro entra no histórico** e ganha número de registro. Antes, só departamento,
+  responsável, ponto de instalação, série e patrimônio apareciam; agora também a nota fiscal, os valores, a garantia
+  e os demais campos, com nomes legíveis (ex.: "Nota fiscal: NF 1001 → NF 1002").
+- O número de registro aparece também na mensagem ao cadastrar e ao editar equipamento.
+- Alterações de cadastro feitas antes desta versão não guardaram como estavam antes e não podem ser canceladas por
+  registro. Encerramento de chamado continua sem cancelamento por registro.
+- **Banco de dados:** scripts `db/25_status_cadastro_cancelado.sql` e `db/26_cancelar_cadastro.sql` (rodam sozinhos
+  no `sisti atualizar`).
+
 ## 1.16.0 (22/12/2026)
 
 - **Cancelar registro de orçamento e de baixa** (etapa 2 do cancelamento por registro), só **Gestor de TI** e

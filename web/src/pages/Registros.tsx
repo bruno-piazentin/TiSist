@@ -96,6 +96,8 @@ function CancelarRegistro({ g, onFechar, onOk }: { g: any; onFechar: () => void;
     p.orcamentos ? `${qtd(p.orcamentos, 'orçamento', 'orçamentos')}: registrado por este registro fica cancelado; aprovação, reprovação ou nova versão é desfeita` : null,
     p.baixas ? `${qtd(p.baixas, 'pedido de baixa ou descarte', 'pedidos de baixa ou descarte')}: o pedido fica cancelado, ou a decisão é desfeita e ele volta para aprovação` : null,
     p.chamados ? qtd(p.chamados, 'chamado cancelado', 'chamados cancelados') : null,
+    p.cadastros_cancelados ? `${qtd(p.cadastros_cancelados, 'equipamento fica', 'equipamentos ficam')} com "Cadastro cancelado": sai das listas e a série e o patrimônio ficam livres` : null,
+    p.equipamentos > (p.cadastros_cancelados || 0) ? `${qtd(p.equipamentos - (p.cadastros_cancelados || 0), 'equipamento', 'equipamentos')}: os dados de cadastro alterados (nota fiscal, valor, garantia etc.) voltam a como estavam` : null,
   ].filter(Boolean) as string[];
   const enviar = async () => {
     const r = await acao.executar(() => api<any>('POST', `/api/registros/${encodeURIComponent(g.numero)}/cancelar`, { motivo }));

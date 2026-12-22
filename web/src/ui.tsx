@@ -22,7 +22,7 @@ export const STATUS: Record<string, { rotulo: string; cor: string }> = {
   ATIVO: { rotulo: 'Ativo', cor: 'verde' }, AGUARDANDO_ORCAMENTO: { rotulo: 'Aguardando orçamento', cor: 'ambar' },
   EM_MANUTENCAO: { rotulo: 'Em manutenção', cor: 'vermelho' }, TRANSITO: { rotulo: 'Trânsito', cor: 'azul' },
   EM_ESTOQUE: { rotulo: 'Em estoque', cor: 'cinza' }, EM_RESERVA: { rotulo: 'Em reserva', cor: 'roxo' },
-  SINISTRADO: { rotulo: 'Sinistrado', cor: 'vermelho' }, BAIXADO: { rotulo: 'Baixado', cor: 'cinza' }, DESCARTADO: { rotulo: 'Descartado', cor: 'cinza' },
+  SINISTRADO: { rotulo: 'Sinistrado', cor: 'vermelho' }, BAIXADO: { rotulo: 'Baixado', cor: 'cinza' }, DESCARTADO: { rotulo: 'Descartado', cor: 'cinza' }, CANCELADO: { rotulo: 'Cadastro cancelado', cor: 'cinza' },
 };
 export const SITUACAO_CHAMADO: Record<string, { rotulo: string; cor: string }> = {
   ABERTO: { rotulo: 'Aberto', cor: 'ambar' }, EM_ORCAMENTO: { rotulo: 'Em orçamento', cor: 'ambar' }, EM_REPARO: { rotulo: 'Em reparo', cor: 'vermelho' },

@@ -24,3 +24,5 @@
 22_cancelar_movimentacao.sql
 23_registro.sql
 24_cancelar_orcamento_baixa.sql
+25_status_cadastro_cancelado.sql
+26_cancelar_cadastro.sql

@@ -38,7 +38,7 @@ export function rotasDashboard(r: Router) {
           (SELECT count(*) FROM equipamento WHERE status IN ('AGUARDANDO_ORCAMENTO','EM_MANUTENCAO','TRANSITO') AND ${fLoja('loja_id')}) AS em_manutencao,
           (SELECT count(*) FROM equipamento WHERE status = 'TRANSITO' AND ${fLoja('loja_id')}) AS em_transito,
           (SELECT count(*) FROM equipamento WHERE status = 'AGUARDANDO_ORCAMENTO' AND ${fLoja('loja_id')}) AS aguardando_orcamento,
-          (SELECT count(*) FROM equipamento WHERE status NOT IN ('BAIXADO','DESCARTADO','EM_ESTOQUE') AND ${fLoja('loja_id')}) AS parque_ativo,
+          (SELECT count(*) FROM equipamento WHERE status NOT IN ('BAIXADO','DESCARTADO','EM_ESTOQUE','CANCELADO') AND ${fLoja('loja_id')}) AS parque_ativo,
           (SELECT count(*) FROM chamado WHERE situacao NOT IN ('ENCERRADO','CANCELADO') AND ${fLoja('loja_id')}) AS chamados_abertos,
           (SELECT round(avg(extract(epoch FROM retorno_loja_em - aberto_em) / 86400)::numeric, 1) FROM chamado
             WHERE situacao = 'ENCERRADO' AND retorno_loja_em IS NOT NULL AND aberto_em >= ${ini} AND ${fLoja('loja_id')}) AS mttr_dias,
@@ -61,7 +61,7 @@ export function rotasDashboard(r: Router) {
                round(coalesce(sum(c.valor) FILTER (WHERE c.competencia >= ${ini}), 0) / nullif(l.area_m2, 0), 2) AS custo_m2,
                round(coalesce(sum(c.valor) FILTER (WHERE c.competencia >= ${ini}), 0) / nullif(l.qtd_checkouts, 0), 2) AS custo_checkout,
                (SELECT count(*) FROM chamado ch WHERE ch.loja_id = l.id AND ch.aberto_em >= ${ini}) AS chamados,
-               (SELECT count(*) FROM equipamento e WHERE e.loja_id = l.id AND e.status NOT IN ('BAIXADO','DESCARTADO','EM_ESTOQUE')) AS equipamentos
+               (SELECT count(*) FROM equipamento e WHERE e.loja_id = l.id AND e.status NOT IN ('BAIXADO','DESCARTADO','EM_ESTOQUE','CANCELADO')) AS equipamentos
           FROM loja l LEFT JOIN vw_custo_manutencao c ON c.loja_id = l.id
          WHERE l.tipo <> 'CD' AND ${fLoja('l.id')} AND EXISTS (SELECT 1 FROM equipamento e WHERE e.loja_id = l.id)
          GROUP BY l.id ORDER BY custo DESC`, P);
@@ -94,7 +94,7 @@ export function rotasDashboard(r: Router) {
       // Reincidência por modelo: taxa de falha sobre a base instalada (não número absoluto)
       const modelos = await db.query(`
         WITH base AS (SELECT produto_id, count(*) AS instalados FROM equipamento
-                       WHERE status NOT IN ('BAIXADO','DESCARTADO','EM_ESTOQUE') AND ${fLoja('loja_id')} GROUP BY produto_id),
+                       WHERE status NOT IN ('BAIXADO','DESCARTADO','EM_ESTOQUE','CANCELADO') AND ${fLoja('loja_id')} GROUP BY produto_id),
              f AS (SELECT e.produto_id, count(*) AS falhas, count(DISTINCT c.equipamento_id) AS equip_com_falha,
                           count(*) FILTER (WHERE c.reincidente) AS reincidentes
                      FROM chamado c JOIN equipamento e ON e.id = c.equipamento_id
@@ -152,7 +152,7 @@ export function rotasDashboard(r: Router) {
       semOrcamento.forEach((c: any) => alertas.push({ tipo: 'Orçamento sem resposta', nivel: 'medio', texto: `Chamado ${c.numero} – ${c.descricao} (${c.codigo}) há ${c.dias} dias sem orçamento`, link: `/chamados/${c.id}` }));
       const garantias = await db.query(`
         SELECT e.id, e.descricao, l.codigo, e.garantia_fim FROM equipamento e JOIN loja l ON l.id = e.loja_id
-         WHERE e.garantia_fim BETWEEN current_date AND current_date + 30 AND e.status NOT IN ('BAIXADO','DESCARTADO') AND ${fL('e.loja_id')}
+         WHERE e.garantia_fim BETWEEN current_date AND current_date + 30 AND e.status NOT IN ('BAIXADO','DESCARTADO','CANCELADO') AND ${fL('e.loja_id')}
          ORDER BY e.garantia_fim LIMIT 20`, L);
       if (garantias.length) alertas.push({ tipo: 'Garantia vencendo', nivel: 'medio', texto: `${garantias.length} equipamento(s) com garantia vencendo em 30 dias`, link: '/equipamentos?garantia=30' });
       (modelos as any[]).filter(m => m.sinalizado).forEach(m => alertas.push({ tipo: 'Reincidência de modelo', nivel: 'alto', texto: `Modelo ${m.modelo} acima do limite de falhas: analisar fabricante ou lote` }));
