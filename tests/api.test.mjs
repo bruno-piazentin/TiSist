@@ -630,5 +630,59 @@ await caso('aguardando orçamento: envio ao fornecedor por garantia ou para terc
   assert.equal(d2.local_atendimento, 'EXTERNA'); assert.equal(d2.em_garantia, false);
 });
 
+console.log('Cancelar movimentação');
+await caso('recebido como Ativo por engano: cancelar volta para Trânsito, local e loja de antes', async () => {
+  const cd = ref.lojas.find(l => l.codigo === 'CD1');
+  const id = await novoEquip();
+  const mov = (tok, b) => chamar(tok, 'POST', `/api/equipamentos/${id}/movimentar`, { id: randomUUID(), ...b });
+  const env = await mov(T, { status_novo: 'TRANSITO', destino_tipo: 'LOJA', loja_destino_id: cd.id, documento: 'ROM 900', motivo: 'Envio ao CD' });
+  assert.equal(env.status, 200, JSON.stringify(env.dados));
+  const errado = await mov(T, { status_novo: 'ATIVO', confirmou_receb: true, teste_ok: true, motivo: 'Recebido (engano)' });
+  assert.equal(errado.status, 200, JSON.stringify(errado.dados));
+  let e = (await chamar(T, 'GET', '/api/equipamentos/' + id)).dados;
+  assert.equal(e.status, 'ATIVO'); assert.equal(e.loja_id, cd.id, 'chegou no CD');
+
+  assert.equal(e.ultima_movimentacao_cancelavel, null, 'técnico não vê a opção de cancelar');
+  assert.equal((await chamar(T, 'POST', `/api/movimentacoes/${errado.dados.id}/cancelar`, { motivo: 'Técnico tentando cancelar' })).status, 403, 'técnico não cancela, nem a própria');
+  const g = (await chamar(G, 'GET', '/api/equipamentos/' + id)).dados;
+  assert.equal(g.ultima_movimentacao_cancelavel?.id, errado.dados.id, 'a última movimentação é a cancelável');
+  assert.equal(g.ultima_movimentacao_cancelavel.local_restaurado, L01.nome_fantasia, 'prévia mostra o local de antes');
+  const curto = await chamar(G, 'POST', `/api/movimentacoes/${errado.dados.id}/cancelar`, { motivo: 'x' });
+  assert.equal(curto.status, 400, 'motivo obrigatório');
+  const outroUsuario = await chamar(CO, 'GET', '/api/equipamentos/' + id);
+  assert.ok(outroUsuario.dados.ultima_movimentacao_cancelavel, 'coordenador cancela movimentação de outro');
+  const anterior = await chamar(G, 'POST', `/api/movimentacoes/${env.dados.id}/cancelar`, { motivo: 'Tentando cancelar a anterior' });
+  assert.equal(anterior.status, 422, 'só a última pode ser cancelada');
+
+  const c = await chamar(G, 'POST', `/api/movimentacoes/${errado.dados.id}/cancelar`, { motivo: 'Movimentei o equipamento errado' });
+  assert.equal(c.status, 200, JSON.stringify(c.dados));
+  e = (await chamar(T, 'GET', '/api/equipamentos/' + id)).dados;
+  assert.equal(e.status, 'TRANSITO'); assert.equal(e.loja_id, L01.id, 'loja de antes'); assert.equal(e.local_loja_id, L01.id, 'local de antes');
+  assert.equal((await chamar(CO, 'POST', `/api/movimentacoes/${errado.dados.id}/cancelar`, { motivo: 'De novo, de novo' })).status, 422, 'não cancela duas vezes');
+  const h = (await chamar(T, 'GET', `/api/equipamentos/${id}/historico`)).dados;
+  assert.ok(h.some(ev => ev.tipo === 'MOVIMENTACAO_CANCELADA' && ev.payload.motivo === 'Movimentei o equipamento errado'));
+  assert.ok(h.some(ev => ev.tipo === 'STATUS_ALTERADO' && ev.payload.movimentacao_id === errado.dados.id && ev.cancelada), 'original marcada como cancelada');
+
+  // Recebimento certo depois do cancelamento: usa o destino do envio (a movimentação cancelada é ignorada)
+  const certo = await mov(T, { status_novo: 'ATIVO', confirmou_receb: true, teste_ok: true, motivo: 'Recebido no CD' });
+  assert.equal(certo.status, 200, JSON.stringify(certo.dados));
+  e = (await chamar(T, 'GET', '/api/equipamentos/' + id)).dados;
+  assert.equal(e.status, 'ATIVO'); assert.equal(e.loja_id, cd.id); assert.equal(e.local_loja_id, cd.id);
+});
+await caso('cancelar: com chamado desfaz as datas da movimentação; gerente não cancela', async () => {
+  const id = await novoEquip();
+  const c = await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), equipamento_id: id, relato: 'Teste cancelamento' });
+  assert.equal(c.status, 200);
+  const env = await chamar(G, 'POST', `/api/equipamentos/${id}/movimentar`, { id: randomUUID(), chamado_id: c.dados.id, status_novo: 'TRANSITO',
+    destino_tipo: 'FORNECEDOR', fornecedor_destino_id: forn.id, documento: 'NF-REM 901', motivo: 'Envio ao fornecedor' });
+  assert.equal(env.status, 200, JSON.stringify(env.dados));
+  assert.ok((await chamar(T, 'GET', '/api/chamados/' + c.dados.id)).dados.enviado_em, 'envio gravou a data no chamado');
+  assert.equal((await chamar(GR, 'POST', `/api/movimentacoes/${env.dados.id}/cancelar`, { motivo: 'Gerente não cancela' })).status, 403);
+  const r = await chamar(G, 'POST', `/api/movimentacoes/${env.dados.id}/cancelar`, { motivo: 'Fornecedor errado' });
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+  assert.equal((await chamar(T, 'GET', '/api/equipamentos/' + id)).dados.status, 'AGUARDANDO_ORCAMENTO');
+  assert.equal((await chamar(T, 'GET', '/api/chamados/' + c.dados.id)).dados.enviado_em, null, 'data de envio desfeita');
+});
+
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

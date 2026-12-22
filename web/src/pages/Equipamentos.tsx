@@ -189,13 +189,18 @@ const TITULO_EVENTO: Record<string, string> = {
   CHAMADO_EM_ORCAMENTO: 'Chamado em orçamento', CHAMADO_EM_REPARO: 'Chamado em reparo', CHAMADO_EM_RETORNO: 'Equipamento em retorno', DIAGNOSTICO_REGISTRADO: 'Diagnóstico registrado',
   ORCAMENTO_REGISTRADO: 'Orçamento registrado', ORCAMENTO_APROVADO: 'Orçamento aprovado', ORCAMENTO_REPROVADO: 'Orçamento reprovado', ORCAMENTO_SUBSTITUIDO: 'Orçamento substituído por nova versão',
   CUSTO_LANCADO: 'Custo lançado', CUSTO_ESTORNADO: 'Custo estornado', ESTORNO_MOTIVO: 'Motivo do estorno', CADASTRO_ALTERADO: 'Alteração cadastral', EQUIPAMENTO_CADASTRADO: 'Equipamento cadastrado',
+  MOVIMENTACAO_CANCELADA: 'Movimentação cancelada',
 };
 function classeEvento(t: string) { return t.startsWith('CUSTO') || t === 'ESTORNO_MOTIVO' ? 't-custo' : t.startsWith('ORCAMENTO') ? 't-orc' : t.startsWith('CHAMADO') || t === 'DIAGNOSTICO_REGISTRADO' ? 't-cham' : t.startsWith('CADASTRO') || t === 'EQUIPAMENTO_CADASTRADO' ? 't-cad' : ''; }
 
 function DescricaoEvento({ ev }: { ev: any }) {
   const p = ev.payload || {};
-  if (ev.tipo === 'STATUS_ALTERADO') return (
+  if (ev.tipo === 'MOVIMENTACAO_CANCELADA') return (
     <div><span className="transicao"><Pill mapa={STATUS} valor={p.status_anterior} /> → <Pill mapa={STATUS} valor={p.status_novo} /></span>
+      <div className="small" style={{ marginTop: 4 }}>Motivo do cancelamento: {p.motivo}</div>
+      <div className="small muted">Cancelou a movimentação de {dataHora(p.ocorrido_em_original)}{p.motivo_original ? ` (${p.motivo_original})` : ''}</div></div>);
+  if (ev.tipo === 'STATUS_ALTERADO') return (
+    <div style={ev.cancelada ? { textDecoration: 'line-through', opacity: .65 } : undefined}><span className="transicao"><Pill mapa={STATUS} valor={p.status_anterior} /> → <Pill mapa={STATUS} valor={p.status_novo} /></span>
       {p.motivo && <div className="small" style={{ marginTop: 4 }}>{p.motivo}</div>}{p.documento && <div className="small muted">Documento: {p.documento}</div>}</div>);
   if (ev.tipo.startsWith('CUSTO')) return <div className="small">{TIPO_CUSTO[p.tipo] || p.tipo}: <strong>{moeda(p.valor)}</strong> · competência {String(p.competencia).slice(0, 7)}</div>;
   if (ev.tipo.startsWith('ORCAMENTO')) return <div className="small">Nº {p.numero} v{p.versao} · {moeda(p.valor_total)}{p.justificativa ? ` · ${p.justificativa}` : ''}</div>;
@@ -208,7 +213,7 @@ function DescricaoEvento({ ev }: { ev: any }) {
 export function EquipamentoDetalhe({ id }: { id: string }) {
   const { ref, pode, online, usuario } = useApp();
   const [aba, setAba] = useState<'dados' | 'historico' | 'chamados' | 'custos'>('historico');
-  const [modal, setModal] = useState<'' | 'mov' | 'chamado' | 'baixa' | 'editar'>('');
+  const [modal, setModal] = useState<'' | 'mov' | 'chamado' | 'baixa' | 'editar' | 'cancelar'>('');
   const r = useCarregar(() => getComCache('/api/equipamentos/' + id), [id]);
   const h = useCarregar(() => getComCache(`/api/equipamentos/${id}/historico`), [id]);
   const recarregar = () => { r.recarregar(); h.recarregar(); };
@@ -259,8 +264,10 @@ export function EquipamentoDetalhe({ id }: { id: string }) {
                   {h.dados!.dados.map((ev: any) => (
                     <li key={ev.id} className={classeEvento(ev.tipo)}>
                       <div className="quando">{dataHora(ev.ocorrido_em)} · {ev.usuario || 'sistema'}{Math.abs(new Date(ev.registrado_em).getTime() - new Date(ev.ocorrido_em).getTime()) > 120000 && ` · sincronizado em ${dataHora(ev.registrado_em)}`}</div>
-                      <div className="titulo">{TITULO_EVENTO[ev.tipo] || ev.tipo}</div>
+                      <div className="titulo">{TITULO_EVENTO[ev.tipo] || ev.tipo}{ev.cancelada && <span className="pill p-vermelho" style={{ marginLeft: 6 }}>cancelada</span>}</div>
                       <DescricaoEvento ev={ev} />
+                      {ev.tipo === 'STATUS_ALTERADO' && !ev.cancelada && !offline && online && e.ultima_movimentacao_cancelavel?.id === ev.payload?.movimentacao_id &&
+                        <button className="btn pequeno" style={{ marginTop: 6 }} onClick={() => setModal('cancelar')}>Cancelar movimentação</button>}
                     </li>
                   ))}
                 </ul>
@@ -290,6 +297,7 @@ export function EquipamentoDetalhe({ id }: { id: string }) {
           {modal === 'chamado' && <AbrirChamado e={e} onFechar={() => setModal('')} onOk={recarregar} />}
           {modal === 'baixa' && <SolicitarBaixa e={e} onFechar={() => setModal('')} onOk={recarregar} />}
           {modal === 'editar' && <EditarEquipamento e={e} onFechar={() => setModal('')} onOk={recarregar} />}
+          {modal === 'cancelar' && e.ultima_movimentacao_cancelavel && <CancelarMovimentacao e={e} m={e.ultima_movimentacao_cancelavel} onFechar={() => setModal('')} onOk={recarregar} />}
         </>
       );
     }}</Carregando>
@@ -476,6 +484,33 @@ function AbrirChamado({ e, onFechar, onOk }: { e: any; onFechar: () => void; onO
         {!matrizPermite && <div className="aviso info" style={{ marginTop: 12 }}>
           Envio ao fornecedor ou em trânsito indisponível na abertura: equipamento com status {STATUS[e.status]?.rotulo ?? e.status} não pode ir para Trânsito.</div>}
       </>}
+    </Modal>
+  );
+}
+
+function CancelarMovimentacao({ e, m, onFechar, onOk }: { e: any; m: any; onFechar: () => void; onOk: () => void }) {
+  const { avisar } = useApp();
+  const [motivo, setMotivo] = useState('');
+  const acao = useAcao();
+  const mudaLocal = m.local_restaurado && m.local_restaurado !== localAtual(e);
+  const mudaLoja = m.loja_origem_id && m.loja_origem_id !== e.loja_id;
+  const enviar = async () => {
+    const r = await acao.executar(() => api('POST', `/api/movimentacoes/${m.id}/cancelar`, { motivo }));
+    if (r) { avisar(`Movimentação cancelada: o equipamento voltou para ${STATUS[m.status_anterior].rotulo}`); onOk(); onFechar(); }
+  };
+  return (
+    <Modal titulo="Cancelar movimentação" onFechar={onFechar} rodape={<><button className="btn" onClick={onFechar}>Voltar</button>
+      <button className="btn perigo" disabled={motivo.trim().length < 5 || acao.enviando} onClick={enviar}>Cancelar movimentação</button></>}>
+      {acao.erro && <div className="aviso erro" role="alert">{acao.erro}</div>}
+      <div className="aviso atencao">Use para desfazer uma movimentação feita por engano. Ela continua no histórico, marcada como cancelada.</div>
+      <dl className="dl" style={{ marginTop: 12 }}>
+        <dt>Movimentação</dt><dd>{dataHora(m.ocorrido_em)} · {m.usuario}{m.motivo ? ` · ${m.motivo}` : ''}</dd>
+        <dt>Status</dt><dd><span className="transicao"><Pill mapa={STATUS} valor={m.status_novo} /> volta para <Pill mapa={STATUS} valor={m.status_anterior} /></span></dd>
+        <dt>Local</dt><dd>{mudaLocal ? <>{localAtual(e)} volta para <strong>{m.local_restaurado}</strong></> : `não muda (${localAtual(e)})`}</dd>
+        {mudaLoja && <><dt>Loja</dt><dd>{e.loja} volta para <strong>{m.loja_restaurada}</strong></dd></>}
+        {m.chamado_numero && <><dt>Chamado</dt><dd>nº {m.chamado_numero}: as datas gravadas por esta movimentação são desfeitas</dd></>}
+      </dl>
+      <div style={{ marginTop: 12 }}><Campo rotulo="Motivo do cancelamento" obrigatorio largo><textarea value={motivo} onChange={ev => setMotivo(ev.target.value)} placeholder="Ex.: movimentei o equipamento errado" autoFocus /></Campo></div>
     </Modal>
   );
 }

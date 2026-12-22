@@ -30,7 +30,8 @@ interface Entidade {
 const EQUIP_EM_USO = "status NOT IN ('BAIXADO','DESCARTADO')";
 // Equipamento em trânsito cujo último envio tem este destino ($2 = coluna de destino)
 const emTransitoPara = (coluna: string) => `SELECT count(*) FROM equipamento e WHERE e.status = 'TRANSITO'
-  AND (SELECT m.${coluna} FROM movimentacao m WHERE m.equipamento_id = e.id ORDER BY m.ocorrido_em DESC, m.registrado_em DESC LIMIT 1) = $1`;
+  AND (SELECT m.${coluna} FROM movimentacao m WHERE m.equipamento_id = e.id
+         AND NOT EXISTS (SELECT 1 FROM movimentacao_cancelamento mc WHERE mc.movimentacao_id = m.id) ORDER BY m.ocorrido_em DESC, m.registrado_em DESC LIMIT 1) = $1`;
 
 const ENTIDADES: Record<string, Entidade> = {
   lojas: {

@@ -8,6 +8,25 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.14.0 (22/12/2026)
+
+- **Cancelar movimentação**: desfaz uma movimentação feita por engano, como um equipamento recebido como Ativo
+  quando ainda estava em Trânsito.
+  - O botão **Cancelar movimentação** aparece no histórico do equipamento, na última movimentação.
+  - Antes de confirmar, a janela mostra como o equipamento vai ficar (status, local e loja). O motivo é obrigatório.
+  - O equipamento volta ao status, ao local e à loja de antes. Se a movimentação era de um chamado, as datas que
+    ela gravou no chamado são desfeitas.
+  - Só a última movimentação do equipamento pode ser cancelada. Para voltar mais, cancele uma de cada vez, da
+    mais nova para a mais antiga.
+  - Não cancela movimentação de chamado já encerrado ou cancelado, nem baixa e descarte.
+  - A movimentação original continua no histórico, riscada e marcada como **cancelada**, e o cancelamento aparece
+    como um novo item, com quem cancelou e o motivo.
+  - Só **Gestor de TI** e **Coordenador** cancelam.
+  - Depois do cancelamento, o recebimento do equipamento usa o destino certo do envio.
+- As movimentações passam a guardar o local do equipamento antes de cada mudança. Nas antigas, o local é deduzido
+  pelo histórico.
+- Banco: script `db/22_cancelar_movimentacao.sql` (aplicado automaticamente pelo `sisti atualizar`).
+
 ## 1.13.0 (22/12/2026)
 
 - **Backup mais seguro**:

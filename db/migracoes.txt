@@ -21,3 +21,4 @@
 19_custo_manutencao.sql
 20_pdv_fotos.sql
 21_atendimento_reserva.sql
+22_cancelar_movimentacao.sql

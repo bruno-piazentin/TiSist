@@ -50,6 +50,8 @@ const PERMISSOES = {
   'chamado.abrir':       ['GESTOR_TI', 'COORDENADOR', 'TECNICO', 'GERENTE_LOJA'],
   'chamado.tratar':      ['GESTOR_TI', 'COORDENADOR', 'TECNICO'],
   'movimentar':          ['GESTOR_TI', 'COORDENADOR', 'TECNICO', 'GERENTE_LOJA'],
+  // cancelar movimentação feita por engano
+  'movimentacao.cancelar': ['GESTOR_TI', 'COORDENADOR'],
   'orcamento.registrar': ['GESTOR_TI', 'COORDENADOR', 'TECNICO', 'COMPRAS'],
   'orcamento.aprovar':   ['GESTOR_TI', 'COORDENADOR', 'COMPRAS', 'DIRETORIA'],
   'baixa.solicitar':     ['GESTOR_TI', 'COORDENADOR', 'TECNICO'],

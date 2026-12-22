@@ -84,14 +84,15 @@ export async function movimentar(db: Db, u: Usuario, equipamentoId: string, m: M
     const rotulo = ROTULO_ENVIO[m.envio];
     motivo = !motivo?.trim() || motivo.trim() === rotulo ? rotulo : `${rotulo}: ${motivo.trim()}`;
   }
+  // Um só horário para a movimentação e para as datas do chamado (o cancelamento compara os dois)
+  const quando = m.ocorrido_em ?? new Date().toISOString();
   const r = await db.one(
     `SELECT fn_movimentar($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) AS id`,
-    [m.id, equipamentoId, m.status_novo, u.id, m.ocorrido_em ?? new Date().toISOString(), motivo,
+    [m.id, equipamentoId, m.status_novo, u.id, quando, motivo,
      m.destino_tipo, m.loja_destino_id, m.fornecedor_destino_id, m.documento, m.chamado_id, m.orcamento_id,
      m.confirmou_receb, m.teste_ok ?? null]);
   // Datas do chamado acompanham o fluxo físico
   if (m.chamado_id) {
-    const quando = m.ocorrido_em ?? new Date().toISOString();
     if (m.status_novo === 'TRANSITO' && m.destino_tipo === 'FORNECEDOR')
       await db.query('UPDATE chamado SET enviado_em = coalesce(enviado_em, $2) WHERE id = $1', [m.chamado_id, quando]);
     // Terceiros/garantia: o chamado passa a ser manutenção externa com esse fornecedor; garantia marca o chamado
@@ -109,6 +110,27 @@ export async function movimentar(db: Db, u: Usuario, equipamentoId: string, m: M
                      [m.chamado_id, quando, m.teste_ok ?? null]);
   }
   return r;
+}
+
+/** Última movimentação não cancelada do equipamento, com a prévia do cancelamento, se este usuário pode cancelar. */
+async function ultimaMovimentacao(db: Db, u: Usuario, equipamentoId: string) {
+  if (!pode(u, 'movimentacao.cancelar')) return null;
+  const m = await db.one(
+    `SELECT m.id, m.status_anterior, m.status_novo, m.motivo, m.ocorrido_em, m.registrado_em, m.usuario_id, us.nome AS usuario,
+            m.loja_origem_id, la.nome_fantasia AS loja_restaurada,
+            l.local_tipo, coalesce(ll.nome_fantasia, fl.razao_social) AS local_restaurado,
+            c.numero AS chamado_numero, c.situacao AS chamado_situacao
+       FROM movimentacao m JOIN usuario us ON us.id = m.usuario_id JOIN equipamento e ON e.id = m.equipamento_id
+       LEFT JOIN loja la ON la.id = m.loja_origem_id
+       LEFT JOIN chamado c ON c.id = m.chamado_id
+       CROSS JOIN LATERAL fn_local_antes_movimentacao(m.id) l
+       LEFT JOIN loja ll ON ll.id = l.local_loja_id LEFT JOIN fornecedor fl ON fl.id = l.local_fornecedor_id
+      WHERE m.equipamento_id = $1 AND e.status = m.status_novo AND m.status_novo NOT IN ('BAIXADO', 'DESCARTADO')
+        AND NOT EXISTS (SELECT 1 FROM movimentacao_cancelamento mc WHERE mc.movimentacao_id = m.id)
+      ORDER BY m.ocorrido_em DESC, m.registrado_em DESC LIMIT 1`, [equipamentoId]);
+  if (!m) return null;
+  if (m.chamado_situacao === 'ENCERRADO' || m.chamado_situacao === 'CANCELADO') return null;
+  return m;
 }
 
 export function rotasEquipamentos(r: Router) {
@@ -161,14 +183,18 @@ export function rotasEquipamentos(r: Router) {
         db.query(`SELECT count(*) AS total, count(*) FILTER (WHERE reincidente) AS reincidentes FROM chamado
                    WHERE equipamento_id = $1 AND situacao <> 'CANCELADO'`, [params.id]),
       ]);
-      return { ...e, custo, chamado_aberto: chamadoAberto ?? null, transicoes, baixa_pendente: baixaPendente ?? null, resumo_chamados: chamados[0] };
+      const ultima = await ultimaMovimentacao(db, u, params.id);
+      return { ...e, custo, chamado_aberto: chamadoAberto ?? null, transicoes, baixa_pendente: baixaPendente ?? null, resumo_chamados: chamados[0],
+               ultima_movimentacao_cancelavel: ultima };
     });
   });
 
   r.get('/api/equipamentos/:id/historico', async ({ usuario, params }) => {
     const u = exigir(usuario);
     return tx(u.id, db => db.query(
-      `SELECT ev.id, ev.tipo, ev.payload, ev.ocorrido_em, ev.registrado_em, us.nome AS usuario
+      `SELECT ev.id, ev.tipo, ev.payload, ev.ocorrido_em, ev.registrado_em, us.nome AS usuario,
+              (ev.tipo = 'STATUS_ALTERADO' AND EXISTS (SELECT 1 FROM movimentacao_cancelamento mc
+                 WHERE mc.movimentacao_id::text = ev.payload->>'movimentacao_id')) AS cancelada
          FROM evento ev LEFT JOIN usuario us ON us.id = ev.usuario_id
         WHERE ev.equipamento_id = $1 ORDER BY ev.ocorrido_em DESC, ev.id DESC`, [params.id]));
   });
@@ -248,6 +274,16 @@ export function rotasEquipamentos(r: Router) {
     const u = exigir(usuario, 'movimentar');
     const m = validar(movimentoSchema, body);
     return tx(u.id, db => movimentar(db, u, params.id, m));
+  });
+
+  r.post('/api/movimentacoes/:id/cancelar', async ({ usuario, params, body }) => {
+    const u = exigir(usuario, 'movimentacao.cancelar');
+    const id = validar(uuid, params.id);
+    const { motivo } = validar(z.object({ motivo: z.string().trim().min(5, 'Descreva o motivo do cancelamento (mínimo 5 caracteres)').max(500) }), body);
+    return tx(u.id, async db => {
+      if (!await db.one('SELECT 1 FROM movimentacao WHERE id = $1', [id])) throw new HttpError(404, 'Movimentação não encontrada ou sem acesso');
+      return (await db.one('SELECT fn_cancelar_movimentacao($1, $2, $3) AS r', [id, u.id, motivo])).r;
+    });
   });
 
   // ---------------- Baixa e descarte ----------------
