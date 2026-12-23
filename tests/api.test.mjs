@@ -956,6 +956,22 @@ await caso('backup: pasta da segunda cópia é validada e gravada sem a raiz', a
   assert.equal((await chamar(A, 'GET', '/api/backup')).dados.copia.pasta, 'nas-teste/sisti');
   await chamar(A, 'PUT', '/api/configuracoes/BACKUP', { valores: { backup_copia_pasta: anterior } });
 });
+await caso('backup: cópia local só para quem pode, com nome do computador e arquivo válidos', async () => {
+  assert.equal((await chamar(T, 'GET', '/api/backup/arquivos')).status, 403);
+  assert.equal((await chamar(T, 'GET', '/api/backup/arquivo/sisti-x.dump?maquina=PC')).status, 403);
+  assert.equal((await chamar(T, 'POST', '/api/backup/copia-local', { maquina: 'PC', arquivo: 'sisti-x.dump', pasta: 'B' })).status, 403);
+  const l = await chamar(A, 'GET', '/api/backup/arquivos');
+  assert.equal(l.status, 200); assert.ok(Array.isArray(l.dados.arquivos));
+  assert.equal((await chamar(A, 'GET', '/api/backup/arquivo/sisti-x.dump')).status, 400, 'sem o nome do computador');
+  assert.equal((await chamar(A, 'GET', '/api/backup/arquivo/..%2F..%2Fpackage.json?maquina=PC')).status, 404, 'fora da pasta de backups');
+  assert.equal((await chamar(A, 'GET', '/api/backup/arquivo/sisti-nao-existe.dump?maquina=PC')).status, 404);
+  assert.equal((await chamar(A, 'POST', '/api/backup/copia-local', { maquina: 'PC', arquivo: '../x.dump', pasta: 'B' })).status, 400);
+  const maquina = 'Teste ' + Date.now().toString(36);
+  const ok1 = await chamar(A, 'POST', '/api/backup/copia-local', { maquina, arquivo: 'sisti-20990101-0200.dump', pasta: 'BackupSisTI' });
+  assert.equal(ok1.status, 200, JSON.stringify(ok1.dados));
+  const c = (await chamar(A, 'GET', '/api/backup')).dados.copias_locais.find(x => x.maquina === maquina);
+  assert.equal(c?.arquivo, 'sisti-20990101-0200.dump', 'cópia local aparece na tela');
+});
 
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

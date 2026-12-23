@@ -8,6 +8,22 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.20.0 (23/12/2026)
+
+- **Cópia do backup numa pasta do seu computador**, em **Parâmetros → Backup → Cópia neste computador**
+  (Google Chrome ou Microsoft Edge no computador; administrador e grupo **Backup**):
+  - escolha a pasta (ex.: `C:\BackupSisTI`), o nome do computador e quantos backups manter na pasta;
+  - ao entrar no SisTI, se o backup mais recente do servidor não estiver na pasta, aparece o aviso
+    **Backup local pendente** com **Copiar agora**. Fechado o aviso, o ícone fica destacado na barra do topo
+    (ao lado do sino da agenda) até a cópia ser feita;
+  - o arquivo é conferido pelo sha256 enquanto baixa; os backups mais antigos que o limite saem da pasta;
+  - cada download e cada cópia ficam registrados (usuário, arquivo e computador) e aparecem em
+    **Cópias locais registradas**.
+- Quem grava é o navegador, então a cópia só acontece com o SisTI aberto nesse computador. O backup automático
+  do servidor continua igual. Passo a passo: guia de recuperação do banco, seção 2.4.
+- Servidor: a pasta dos backups passa a ser montada **só para leitura** no serviço da aplicação. O
+  `sisti atualizar` já faz isso. Sem mudança no banco de dados.
+
 ## 1.19.1 (23/12/2026)
 
 - **Comando `sisti senha-admin` no servidor**, para quando ninguém lembra a senha do administrador:

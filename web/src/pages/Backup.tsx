@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Campo, Carregando, Tabela, dataHora, useAcao, useApp, useCarregar } from '../ui';
+import { PainelCopiaLocal } from '../CopiaLocalUi';
 
 const SEM_COPIA = '';
 
@@ -163,6 +164,8 @@ export function SecaoBackup() {
               </div>
             </div>
           )}
+
+          <PainelCopiaLocal copias={d.copias_locais ?? []} />
 
           <h3 style={{ marginTop: 18 }}>Últimos backups</h3>
           <Tabela linhas={d.execucoes} vazio="Nenhum backup registrado ainda (o registro começa nesta versão)" colunas={[

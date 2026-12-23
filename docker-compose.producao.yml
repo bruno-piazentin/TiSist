@@ -57,6 +57,9 @@ services:
       PDV_PORTA_TCP: ${PDV_PORTA_TCP:-}
       ZABBIX_URL: ${ZABBIX_URL:-}
       ZABBIX_TOKEN: ${ZABBIX_TOKEN:-}
+    # Backups só para leitura: a cópia local (pasta no computador de quem usa a tela) baixa o mais recente daqui
+    volumes:
+      - ${BACKUP_PASTA:-./backups}:/backups:ro
     # permite ping sem root dentro do container (usuário node)
     sysctls:
       net.ipv4.ping_group_range: "0 2147483647"

@@ -122,6 +122,39 @@ Como a segunda cópia funciona:
 As pastas oferecidas são as de `/mnt`. Para usar outra raiz (ex.: `/media`, onde alguns sistemas montam HDs
 externos), troque `BACKUP_DESTINOS` no `.env.producao` e rode `sisti iniciar`.
 
+### 2.4 Cópia numa pasta do seu computador, escolhida na tela
+
+Uma pasta do computador de quem usa o SisTI (ex.: `C:\BackupSisTI`) também pode receber o backup, sem configurar
+nada no servidor. Quem grava é o **navegador**, então só funciona com o SisTI aberto nesse computador, no
+**Google Chrome ou no Microsoft Edge** (não funciona no Firefox nem no celular). O backup automático do servidor
+continua igual e não depende desta cópia.
+
+1. No computador, crie a pasta (ex.: `C:\BackupSisTI`).
+2. No SisTI, abra **Parâmetros → Backup**, em **Cópia neste computador**:
+   - informe o **nome deste computador** (ex.: `Desktop TI`): ele identifica a máquina no registro das cópias;
+   - escolha quantos backups **manter na pasta** (padrão: os 7 mais recentes);
+   - clique em **Escolher pasta neste computador**, escolha a pasta e confirme **Permitir** (ou **Editar arquivos**).
+3. Clique em **Copiar agora**. A cópia aparece em **Cópias locais registradas**.
+
+Como funciona:
+- Ao entrar no SisTI, se o **backup mais recente do servidor ainda não estiver na pasta**, aparece o aviso
+  **Backup local pendente**, com o botão **Copiar agora**. Se fechar o aviso, o ícone de download fica destacado
+  na barra do topo, ao lado do sino da agenda, até a cópia ser feita. Clicar no ícone abre o aviso de novo.
+- Copia só o **backup mais recente** (cada backup tem o banco inteiro; não é preciso ter todos os dias).
+  Depois apaga da pasta os backups do SisTI mais antigos que o limite escolhido. Outros arquivos da pasta não são tocados.
+- O arquivo é **conferido pelo sha256** enquanto baixa e ganha um `.sha256` ao lado. Se não conferir ou a
+  conexão cair, o arquivo não fica pela metade na pasta.
+- O navegador pode pedir de novo para liberar a pasta (o aviso mostra **Liberar a pasta e copiar**). No Chrome
+  e no Edge atuais, escolha **Permitir em todas as visitas** para ele parar de perguntar.
+- A configuração fica **no navegador deste computador**. Outro computador, outro navegador ou outro perfil do
+  Chrome precisa escolher a pasta de novo. Limpar os dados do site no navegador apaga a configuração (não os backups).
+- Por segurança, o navegador não mostra o caminho completo da pasta, só o nome (ex.: `BackupSisTI`).
+- Só o administrador e quem tem o grupo **Backup** fazem a cópia. Cada download fica registrado com o usuário,
+  o arquivo e o nome do computador.
+
+O arquivo tem o banco inteiro, inclusive os dados dos usuários: deixe a pasta acessível só para você. Para
+restaurar a partir dele, siga as seções 4 a 6, como com qualquer outro backup.
+
 ---
 
 ## 3. Conferir os backups
