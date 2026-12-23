@@ -397,7 +397,7 @@ await caso('configurações: permissão por grupo, token nunca devolvido, troca 
 
   const cfgAdm = await chamar(A, 'GET', '/api/configuracoes');
   assert.equal(cfgAdm.status, 200, JSON.stringify(cfgAdm.dados));
-  assert.deepEqual(cfgAdm.dados.editaveis.sort(), ['MONITOR_PDV', 'REGRAS', 'SEGURANCA', 'ZABBIX']);
+  assert.deepEqual(cfgAdm.dados.editaveis.sort(), ['BACKUP', 'MONITOR_PDV', 'REGRAS', 'SEGURANCA', 'ZABBIX']);
   assert.ok(cfgAdm.dados.servidor.some(s => s.rotulo === 'Banco de dados' && !/sisti123|password/i.test(s.valor)));
   const antes = Object.fromEntries(cfgAdm.dados.itens.map(i => [i.chave, i]));
 
@@ -931,6 +931,31 @@ console.log('Importação de NF-e');
     assert.equal(r.dados.fornecedor_criado, false); assert.equal(r.dados.modelos_criados, 0, 'reaproveita marca e modelo');
   });
 }
+
+console.log('Backup pela tela');
+await caso('backup: técnico não vê nem pede backup', async () => {
+  assert.equal((await chamar(T, 'GET', '/api/backup')).status, 403);
+  assert.equal((await chamar(T, 'POST', '/api/backup/executar')).status, 403);
+});
+await caso('backup: administrador pede backup; um pedido por vez', async () => {
+  const a = await chamar(A, 'POST', '/api/backup/executar');
+  assert.ok([200, 409].includes(a.status), JSON.stringify(a.dados));
+  const b = await chamar(A, 'POST', '/api/backup/executar');
+  assert.equal(b.status, 409, 'segundo pedido enquanto o primeiro não terminou');
+  const d = (await chamar(A, 'GET', '/api/backup')).dados;
+  assert.ok(d.andamento.some(x => x.tipo === 'BACKUP') || d.execucoes[0]?.origem === 'tela', 'pedido aparece na tela');
+  assert.equal(d.pode_alterar, true);
+});
+await caso('backup: pasta da segunda cópia é validada e gravada sem a raiz', async () => {
+  const ruim = await chamar(A, 'PUT', '/api/configuracoes/BACKUP', { valores: { backup_copia_pasta: '../etc' } });
+  assert.equal(ruim.status, 422, JSON.stringify(ruim.dados));
+  const anterior = (await chamar(A, 'GET', '/api/backup')).dados.copia.pasta;
+  const raiz = (await chamar(A, 'GET', '/api/backup')).dados.servidor.destinos;
+  const ok1 = await chamar(A, 'PUT', '/api/configuracoes/BACKUP', { valores: { backup_copia_pasta: raiz + '/nas-teste/sisti/' } });
+  assert.equal(ok1.status, 200, JSON.stringify(ok1.dados));
+  assert.equal((await chamar(A, 'GET', '/api/backup')).dados.copia.pasta, 'nas-teste/sisti');
+  await chamar(A, 'PUT', '/api/configuracoes/BACKUP', { valores: { backup_copia_pasta: anterior } });
+});
 
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

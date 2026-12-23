@@ -20,6 +20,7 @@ O serviço `backup` (um dos contêineres do SisTI) faz tudo sem intervenção:
 | Antes de cada `sisti atualizar` | `sisti-AAAAMMDD-HHMM-antes-vX.Y.Z.dump` | 30 dias |
 | Antes de cada `sisti restaurar` | `sisti-AAAAMMDD-HHMM-antes-restaurar.dump` | 30 dias |
 | Quando você roda `sisti backup` | `sisti-AAAAMMDD-HHMM-manual.dump` | 30 dias |
+| Quando alguém clica em **Fazer backup agora** (Parâmetros → Backup) | `sisti-AAAAMMDD-HHMM-tela.dump` | 30 dias |
 
 Cuidados que a rotina já toma:
 - **Cada arquivo é conferido:** depois de gravar, o arquivo é lido por inteiro. Se estiver cortado ou ilegível, é
@@ -49,8 +50,10 @@ sisti backups
 recomendação é:
 
 1. **Pasta principal num NAS ou compartilhamento de rede**, montado no servidor em `/mnt/backup-sisti`.
-2. **Uma segunda cópia fora da empresa ou desconectada** (outro prédio, nuvem ou disco externo trocado
-   semanalmente), copiando a pasta `/mnt/backup-sisti` inteira.
+2. **Segunda cópia em outro disco ou compartilhamento**, escolhida na tela Parâmetros → Backup (seção 2.3).
+   O SisTI grava cada backup nos dois lugares e confere as duas cópias.
+3. De preferência, **uma cópia fora da empresa ou desconectada** (outro prédio, nuvem ou disco externo trocado
+   semanalmente), copiando uma das duas pastas.
 
 ### 2.1 Montar um compartilhamento Windows (ou NAS com SMB) em `/mnt/backup-sisti`
 
@@ -91,6 +94,34 @@ sisti backups                                # confira: pasta /mnt/backup-sisti 
 **Atenção:** se o compartilhamento cair, `/mnt/backup-sisti` vira uma pasta vazia do disco local e o backup
 continua sendo gravado ali, sem avisar. Rode `df -h /mnt/backup-sisti` e `sisti backups` uma vez por semana.
 
+### 2.3 Segunda cópia (redundância), escolhida na tela
+
+Além da pasta principal, cada backup pode ser gravado também numa **segunda pasta, em outro disco ou
+compartilhamento**. Assim o mesmo backup fica em dois lugares, e a perda de um deles não leva os backups junto.
+
+1. **Monte o segundo destino dentro de `/mnt`** no servidor, numa pasta própria, por exemplo `/mnt/copia-sisti`.
+   Use o mesmo procedimento da seção 2.1, trocando o compartilhamento e a pasta. Pode ser outro NAS, outro
+   compartilhamento do Windows ou um HD externo. Não pode ser o mesmo disco da pasta principal.
+2. No SisTI, abra **Parâmetros → Backup** e clique em **Atualizar lista de pastas**.
+3. Em **Pasta da segunda cópia**, escolha `/mnt/copia-sisti`. Se quiser, informe uma subpasta (ex.: `sisti`),
+   que é criada sozinha. Clique em **Salvar**.
+4. Clique em **Fazer backup agora** e confira, em **Últimos backups**, a coluna **Segunda cópia: conferida**.
+
+Como a segunda cópia funciona:
+- Vale para **todo backup**: o diário, o mensal, o `sisti backup`, o de antes de atualizar e o da tela.
+- Cada arquivo copiado é **conferido pelo `.sha256`**. Se a cópia não bater, ela é apagada e a tela mostra
+  **Só na pasta principal**, com o motivo.
+- Se a segunda pasta ficar fora do ar, os backups que faltarem nela são **copiados no backup seguinte**.
+- A segunda pasta segue a mesma retenção da principal (`BACKUP_DIAS` e `BACKUP_MESES`).
+- **Proteção contra NAS caído:** se o compartilhamento cair, `/mnt/copia-sisti` vira uma pasta comum do disco
+  local. O serviço percebe que a pasta não está mais num disco montado à parte e **recusa a cópia**, em vez de
+  gravá-la no disco do próprio servidor. O aviso aparece na tela, na lista de backups.
+- Pastas no mesmo disco da pasta principal também são recusadas: não seriam redundância.
+- A lista de pastas é atualizada sozinha a cada hora, e na hora com o botão.
+
+As pastas oferecidas são as de `/mnt`. Para usar outra raiz (ex.: `/media`, onde alguns sistemas montam HDs
+externos), troque `BACKUP_DESTINOS` no `.env.producao` e rode `sisti iniciar`.
+
 ---
 
 ## 3. Conferir os backups
@@ -98,10 +129,13 @@ continua sendo gravado ali, sem avisar. Rode `df -h /mnt/backup-sisti` e `sisti 
 | Comando | O que faz |
 |---|---|
 | `sisti backups` | Mostra a pasta, o último backup bom e a lista de diários e mensais |
-| `sisti backup` | Faz um backup agora (conferido, com `.sha256`) |
+| `sisti backup` | Faz um backup agora (conferido, com `.sha256`, e também na segunda cópia, se configurada) |
 | `sisti testar-backup` | Restaura o backup mais recente num banco **temporário**, mostra quantos equipamentos, chamados, usuários e lojas vieram e apaga o banco temporário. O banco em uso não é tocado |
 | `sisti testar-backup mensal/sisti-202612.dump` | O mesmo, para um backup específico |
 | `sisti logs backup` | Mostra o registro do serviço de backup (`backup ok` ou `ERRO`) |
+
+Na tela **Parâmetros → Backup** aparecem a situação do serviço de backup, os últimos backups e se a segunda
+cópia foi conferida.
 
 **Rode `sisti testar-backup` uma vez por mês** e compare os números com o sistema. Um backup que nunca foi testado
 não é garantia de recuperação.

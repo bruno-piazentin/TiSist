@@ -3,6 +3,7 @@ import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { api } from '../api';
 import { Campo, Carregando, Link, Modal, Opcoes, PERFIL, Tabela, cnpjFmt, dataHora, emUso, irPara, moeda, num, useAcao, useApp, useCarregar } from '../ui';
 import { csvLocal, relatorioFicha, relatorioLista, type SecaoRel } from '../relatorio';
+import { SecaoBackup } from './Backup';
 
 /** Minúsculas e sem acentos, para pesquisa ("Santarém" = "santarem"). */
 const normalizar = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -390,6 +391,7 @@ export const GRUPOS_PARAMETRO: Record<string, { titulo: string; texto: string }>
   SEGURANCA: { titulo: 'Login e segurança', texto: 'Bloqueio do login depois de senhas erradas seguidas.' },
   MONITOR_PDV: { titulo: 'Monitor de PDVs', texto: 'Teste de comunicação que o servidor faz em cada PDV ativo (tela PDVs).' },
   ZABBIX: { titulo: 'Zabbix', texto: 'Disponibilidade e alertas ativos de cada PDV, procurado no Zabbix pelo IP.' },
+  BACKUP: { titulo: 'Backup', texto: 'Fazer backup agora e escolher a pasta da segunda cópia do backup.' },
 };
 
 function CabecalhoGrupo({ grupo, editavel }: { grupo: string; editavel: boolean }) {
@@ -521,6 +523,7 @@ export function Parametros() {
             extra={<StatusMonitor m={cfg.dados.monitor} intervalo={itensDe('MONITOR_PDV').find((i: any) => i.chave === 'pdv_monitor_segundos')?.valor ?? null} />} />
           <GrupoConfiguracao key={'z' + cfg.dados.itens.map((i: any) => i.atualizado_em).join()} grupo="ZABBIX" itens={itensDe('ZABBIX')} editavel={pode('ZABBIX')} onSalvo={cfg.recarregar}
             extra={<StatusZabbix m={cfg.dados.monitor} itens={itensDe('ZABBIX')} editavel={pode('ZABBIX')} />} />
+          <SecaoBackup />
           <section className="card param-grupo">
             <div className="param-cab">
               <div><h2>Servidor</h2><p className="muted small">Definidos na instalação, no arquivo <span className="mono">/opt/sisti/.env.producao</span>. Por segurança não são alterados pela tela: edite o arquivo no servidor e rode <span className="mono">sisti iniciar</span>.</p></div>

@@ -15,6 +15,7 @@ export const GRUPOS_PARAMETRO = {
   SEGURANCA: 'Login e segurança',
   MONITOR_PDV: 'Monitor de PDVs',
   ZABBIX: 'Zabbix',
+  BACKUP: 'Backup',
 } as const;
 export type GrupoParametro = keyof typeof GRUPOS_PARAMETRO;
 export const LISTA_GRUPOS = Object.keys(GRUPOS_PARAMETRO) as GrupoParametro[];
@@ -23,7 +24,7 @@ export function podeAlterarGrupo(u: Usuario, grupo: string): boolean {
   return u.perfil === 'ADMIN' || u.parametro_grupos.includes(grupo);
 }
 /** Vê a seção de integrações e servidor: administrador ou quem altera algum grupo. */
-const podeVerConfiguracoes = (u: Usuario) => u.perfil === 'ADMIN' || u.parametro_grupos.length > 0;
+export const podeVerConfiguracoes = (u: Usuario) => u.perfil === 'ADMIN' || u.parametro_grupos.length > 0;
 
 // ---------------- Segredos: AES-256-GCM com chave derivada do JWT_SECRET ----------------
 const CHAVE = Buffer.from(hkdfSync('sha256', config.jwtSecret, 'sisti', 'configuracao_segredo', 32));
@@ -110,6 +111,18 @@ const VALIDAR: Record<string, (v: string) => string> = {
     if (u.username || u.password) throw new HttpError(422, 'Não coloque usuário e senha no endereço: use o token de API');
     return v.replace(/\/+$/, '').replace(/\/api_jsonrpc\.php$/, '');
   },
+  backup_copia_pasta: v => {
+    // Aceita o caminho completo (/mnt/nas/sisti) ou o relativo à BACKUP_DESTINOS (nas/sisti); grava o relativo
+    const raiz = (process.env.BACKUP_DESTINOS || '/mnt').replace(/\/+$/, '');
+    let p = v.trim().replace(/\\/g, '/');
+    if (p === raiz || p.startsWith(raiz + '/')) p = p.slice(raiz.length);
+    p = p.replace(/^\/+|\/+$/g, '').replace(/\/{2,}/g, '/');
+    if (!p) return '';
+    if (p.length > 300 || !/^[A-Za-z0-9._ -]+(\/[A-Za-z0-9._ -]+)*$/.test(p) || p.split('/').some(x => x === '.' || x === '..' || x.startsWith('.'))) {
+      throw new HttpError(422, `Pasta da segunda cópia inválida. Use uma pasta dentro de ${raiz}, só com letras, números, espaço, ponto, hífen e sublinhado (ex.: nas-ti/sisti)`);
+    }
+    return p;
+  },
   zabbix_token: v => {
     if (v.length < 16 || /\s/.test(v)) throw new HttpError(422, 'Token de API inválido');
     return v;
@@ -168,7 +181,7 @@ export function rotasConfiguracao(r: Router, statusMonitor: () => unknown) {
         const c: any = porChave.get(chave);
         if (!c) throw new HttpError(422, `Configuração desconhecida neste grupo: ${chave}`);
         const v = (bruto ?? '').trim();
-        novos[chave] = v ? (VALIDAR[chave] ? VALIDAR[chave](v) : v) : null;
+        novos[chave] = v ? ((VALIDAR[chave] ? VALIDAR[chave](v) : v) || null) : null;
       }
       // Trocar o endereço do Zabbix sem informar o token apaga o token salvo: ele não pode ser enviado a outro servidor
       let tokenApagado = false;

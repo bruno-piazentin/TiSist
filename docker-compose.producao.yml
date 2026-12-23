@@ -1,4 +1,4 @@
-# SisTI em produção num servidor interno: banco + aplicação + proxy HTTPS + backup diário.
+# SisTI em produção num servidor interno: banco + aplicação + proxy HTTPS + backup diário (com segunda cópia opcional).
 # Uso (na pasta do projeto, ver docs/IMPLANTACAO.md):
 #   cp deploy/producao.env.exemplo .env.producao   (e preencha as senhas)
 #   docker compose -f docker-compose.producao.yml --env-file .env.producao up -d --build
@@ -50,6 +50,8 @@ services:
       BACKUP_HORA: ${BACKUP_HORA:-02:00}
       BACKUP_DIAS: ${BACKUP_DIAS:-30}
       BACKUP_MESES: ${BACKUP_MESES:-12}
+      BACKUP_PASTA: ${BACKUP_PASTA:-./backups}
+      BACKUP_DESTINOS: ${BACKUP_DESTINOS:-/mnt}
       # Monitor de PDVs e Zabbix: importados uma vez para a tela Parâmetros (onde passam a ser alterados)
       PDV_MONITOR_SEGUNDOS: ${PDV_MONITOR_SEGUNDOS:-}
       PDV_PORTA_TCP: ${PDV_PORTA_TCP:-}
@@ -93,6 +95,12 @@ services:
       TZ: ${TZ:-America/Sao_Paulo}
     volumes:
       - ${BACKUP_PASTA:-./backups}:/backups
+      # Pastas que podem receber a segunda cópia (escolhida na tela Parâmetros). rslave: um NAS ou disco montado
+      # depois que o serviço subiu também aparece aqui.
+      - type: bind
+        source: ${BACKUP_DESTINOS:-/mnt}
+        target: /destinos
+        bind: { propagation: rslave, create_host_path: true }
       - ./deploy/backup.sh:/backup.sh:ro
     entrypoint: ["sh", "/backup.sh"]
 

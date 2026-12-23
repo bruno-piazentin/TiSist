@@ -8,11 +8,9 @@ DC=(docker compose -f docker-compose.producao.yml --env-file .env.producao)
 ultima_versao() { git tag -l "v*" --sort=-v:refname | head -1; }
 versao_instalada() { git describe --tags --exact-match 2>/dev/null || git describe --tags --always 2>/dev/null || echo "?"; }
 fazer_backup() {
-  # Mesmo cuidado do backup diário: grava em .tmp, confere se o pg_restore lê o arquivo e gera o .sha256
-  "${DC[@]}" exec -T backup sh -c "n=sisti-$(date +%Y%m%d-%H%M)-${1:-manual}.dump; cd /backups &&
-    pg_dump -Fc -f \"\$n.tmp\" && pg_restore -f /dev/null \"\$n.tmp\" && mv \"\$n.tmp\" \"\$n\" &&
-    sha256sum \"\$n\" > \"\$n.sha256\" && echo \"backup: /backups/\$n (\$(du -h \"\$n\" | cut -f1))\" ||
-    { rm -f \"\$n.tmp\"; echo 'ERRO: backup falhou' >&2; exit 1; }"
+  # Mesmo processo do backup diário (deploy/backup.sh): grava em .tmp, confere se o pg_restore lê o arquivo,
+  # gera o .sha256, faz a segunda cópia (se escolhida na tela Parâmetros) e registra na tela.
+  "${DC[@]}" exec -T backup sh /backup.sh agora "${1:-manual}" || { echo 'ERRO: backup falhou' >&2; return 1; }
 }
 # Nome de backup aceito pelos comandos: sisti-....dump ou mensal/sisti-....dump (sem outras pastas)
 arquivo_backup() {
@@ -50,6 +48,7 @@ case "${1:-ajuda}" in
     "${DC[@]}" build -q app
     "${DC[@]}" up -d db && migrar
     "${DC[@]}" up -d
+    "${DC[@]}" up -d --force-recreate backup   # carrega o deploy/backup.sh novo (arquivo montado no serviço)
     install -m 755 deploy/sisti-cli.sh /usr/local/bin/sisti 2>/dev/null || true
     echo "SisTI $alvo instalado. Para voltar: sisti atualizar VERSAO_ANTERIOR (e, se o banco mudou, sisti restaurar o backup acima)" ;;
   migrar) migrar ;;

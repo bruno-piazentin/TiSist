@@ -8,6 +8,26 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.19.0 (23/12/2026)
+
+- **Backup na tela Parâmetros** (nova seção **Backup**). Quem altera é o administrador e quem tiver o novo grupo
+  **Backup** marcado no cadastro de usuário:
+  - **Fazer backup agora:** o serviço de backup do servidor faz o backup em segundos, com a mesma conferência do
+    diário, e o resultado aparece na tela.
+  - **Segunda cópia (redundância):** escolha uma pasta de outro disco ou compartilhamento (NAS, outro servidor de
+    arquivos, HD externo) montado em `/mnt` no servidor. **Todo backup** passa a ser gravado nas duas pastas: o
+    diário, o mensal, o da tela, o `sisti backup` e o de antes de atualizar. Cada cópia é conferida pelo `.sha256`.
+    Se a segunda pasta ficar fora do ar, os backups que faltarem nela são copiados no backup seguinte.
+  - **Proteção:** pasta no mesmo disco do backup principal, ou que deixou de ser um disco montado (NAS caído), é
+    recusada em vez de receber a cópia no lugar errado. A tela mostra "Só na pasta principal" e o motivo.
+  - A tela mostra se o serviço de backup está no ar, o espaço livre das pastas e os últimos backups (quando, quem
+    pediu, arquivo, tamanho e se a segunda cópia foi conferida).
+- O comando `sisti backup` passa a usar a mesma rotina do serviço: também faz a segunda cópia e aparece na tela.
+- `sisti atualizar` recria o serviço de backup no fim, para ele usar sempre o script da versão instalada.
+- **Instalação:** variável nova `BACKUP_DESTINOS` (padrão `/mnt`), a pasta do servidor onde ficam os destinos da
+  segunda cópia. Passo a passo em [docs/RECUPERAR-BANCO.md](docs/RECUPERAR-BANCO.md), seção 2.3.
+- **Banco de dados:** script `db/28_backup_tela.sql` (roda sozinho no `sisti atualizar`).
+
 ## 1.18.0 (22/12/2026)
 
 - **Importar NF-e** (Equipamentos → **Importar NF-e**), para Gestor de TI, Coordenador e Administrador: escolha o
