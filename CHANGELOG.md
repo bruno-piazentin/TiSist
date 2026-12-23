@@ -8,6 +8,15 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.19.1 (23/12/2026)
+
+- **Comando `sisti senha-admin` no servidor**, para quando ninguém lembra a senha do administrador:
+  - gera uma senha nova (14 letras e números), mostra uma única vez na tela e não guarda em lugar nenhum;
+  - desbloqueia o login (senhas erradas) e reativa o usuário se estiver inativo;
+  - pede para digitar SIM antes de alterar e fica no histórico do usuário (`SENHA_REDEFINIDA`);
+  - com mais de um administrador, informe qual: `sisti senha-admin LOGIN`. Só aceita usuários com perfil Administrador.
+- Sem mudança no banco de dados.
+
 ## 1.19.0 (23/12/2026)
 
 - **Backup na tela Parâmetros** (nova seção **Backup**). Quem altera é o administrador e quem tiver o novo grupo

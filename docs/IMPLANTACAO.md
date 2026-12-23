@@ -39,6 +39,7 @@ Ele também instala o comando `sisti`:
 | `sisti backup` / `sisti backups` | Faz um backup agora / mostra a pasta, o último backup bom e a lista |
 | `sisti testar-backup` | Restaura o último backup num banco temporário e confere (não mexe no banco em uso) |
 | `sisti restaurar ARQUIVO` | Restaura um backup (pede confirmação e faz backup antes) |
+| `sisti senha-admin [LOGIN]` | Gera uma senha nova para o administrador e desbloqueia o login (quando ninguém lembra a senha) |
 | `sisti certificado` | Exporta de novo o certificado |
 
 Rodar o instalador de novo é seguro: ele atualiza o sistema e mantém senhas e dados.
@@ -293,4 +294,5 @@ servidor e rode `sisti iniciar`.
 | Página não abre | `ps` (todos "Up"?), firewall nas portas 443/80, registro DNS |
 | Abre pelo nome, mas não pelo IP (erro de conexão) | `SISTI_IP` no `.env.producao` com o IP do servidor, e o IP também em `SISTI_DOMINIO`. Rodar `sudo bash instalar.sh` de novo preenche os dois |
 | Erro ao entrar | `logs app` e `logs db` |
+| Ninguém lembra a senha do administrador | `sisti senha-admin` no servidor (mostra a senha nova uma vez; troque depois em Cadastros → Usuários) |
 | Backup não aparece | `logs backup` e permissão de escrita em `BACKUP_PASTA` |

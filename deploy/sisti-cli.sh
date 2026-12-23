@@ -111,6 +111,47 @@ case "${1:-ajuda}" in
     migrar
     "${DC[@]}" start app
     echo "Restaurado." ;;
+  senha-admin)
+    # Senha nova para um administrador, quando ninguém lembra a senha (só quem tem root no servidor roda o sisti).
+    # Também desbloqueia o login (senhas erradas) e reativa o usuário se estiver inativo. Fica no histórico do usuário.
+    sql_adm() { "${DC[@]}" exec -T db psql -U sisti_owner -d sisti -XAtq -v ON_ERROR_STOP=1; }
+    admins="$(echo "SELECT u.login FROM sisti.usuario u JOIN sisti.perfil p ON p.id = u.perfil_id
+                     WHERE p.codigo = 'ADMIN' ORDER BY u.login;" | sql_adm)" || { echo "Não consegui ler o banco (veja: sisti status)."; exit 1; }
+    [[ -n "$admins" ]] || { echo "Nenhum usuário com perfil Administrador no banco."; exit 1; }
+    login="${2:-}"
+    if [[ -z "$login" ]]; then
+      if [[ "$(wc -l <<<"$admins")" -eq 1 ]]; then login="$admins"
+      else echo "Há mais de um administrador. Informe qual: sisti senha-admin LOGIN"; sed 's/^/  /' <<<"$admins"; exit 1; fi
+    fi
+    if [[ ! "$login" =~ ^[A-Za-z0-9._@-]+$ ]] || ! grep -qxF -- "$login" <<<"$admins"; then
+      echo "\"$login\" não é login de administrador. Administradores:"; sed 's/^/  /' <<<"$admins"; exit 1
+    fi
+    read -r -p "Gerar uma senha nova para o administrador '$login'? A senha atual deixa de valer. Digite SIM: " c
+    [[ "$c" == SIM ]] || { echo "cancelado"; exit 1; }
+    # 14 letras e números (sem caracteres parecidos), sorteados pelo openssl
+    senha="$(openssl rand -base64 48 | tr -dc 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789' | cut -c1-14)"
+    [[ ${#senha} -eq 14 ]] || { echo "Não consegui gerar a senha."; exit 1; }
+    # Login e senha só têm caracteres conferidos acima; o SQL vai pela entrada padrão (não aparece na lista de processos)
+    res="$(sql_adm <<SQL
+WITH antes AS (SELECT id, ativo FROM sisti.usuario WHERE login = '$login' FOR UPDATE),
+     u AS (UPDATE sisti.usuario SET senha_hash = crypt('$senha', gen_salt('bf', 10)),
+                  tentativas_falhas = 0, bloqueado_ate = NULL, ativo = true
+            WHERE id = (SELECT id FROM antes) RETURNING id),
+     e AS (INSERT INTO sisti.evento (tipo, entidade, entidade_id, payload, ocorrido_em)
+           SELECT 'SENHA_REDEFINIDA', 'usuario', id,
+                  jsonb_build_object('por', 'sisti senha-admin (servidor)', 'reativado', NOT (SELECT ativo FROM antes)), now()
+             FROM u)
+SELECT CASE WHEN ativo THEN 'ok' ELSE 'reativado' END FROM antes;
+SQL
+)" || { echo "ERRO: a senha não foi alterada."; exit 1; }
+    [[ -n "$res" ]] || { echo "ERRO: administrador '$login' não encontrado; nada foi alterado."; exit 1; }
+    echo
+    echo "Senha nova do administrador '$login':"
+    echo "  $senha"
+    echo
+    echo "Ela não fica salva em lugar nenhum: anote agora."
+    [[ "$res" == reativado ]] && echo "O usuário estava inativo e foi reativado."
+    echo "O login foi desbloqueado. Depois de entrar, troque a senha em Cadastros → Usuários (editar o seu usuário → Nova senha)." ;;
   certificado)
     "${DC[@]}" cp proxy:/data/caddy/pki/authorities/local/root.crt "$DIR/sisti-ca.crt" && echo "$DIR/sisti-ca.crt" ;;
   *)
@@ -128,6 +169,7 @@ sisti backups             mostra a pasta, o último backup bom e os backups diá
 sisti testar-backup [ARQ] restaura o backup (o mais recente, se omitido) num banco temporário e confere
 sisti restaurar ARQUIVO   restaura um backup (substitui os dados atuais; faz backup antes)
                           recuperação em outro servidor: docs/RECUPERAR-BANCO.md
+sisti senha-admin [LOGIN] gera uma senha nova para o administrador e desbloqueia o login
 sisti certificado         exporta de novo o certificado (sisti-ca.crt)
 EOF
   ;;
