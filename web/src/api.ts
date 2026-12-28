@@ -74,7 +74,8 @@ export async function getComCache<T = any>(caminho: string): Promise<{ dados: T;
  */
 export async function acaoOffline(tipo: TipoOperacao, payload: Record<string, unknown>, descricao: string) {
   const id = (payload.id as string) || uuid();
-  const ocorrido_em = new Date().toISOString();
+  // aberto_em informado (serviço já executado, com data) vale como hora da operação, também na fila offline
+  const ocorrido_em = (typeof payload.aberto_em === 'string' && payload.aberto_em) || new Date().toISOString();
   try {
     const resultado = tipo === 'ABRIR_CHAMADO'
       ? await api('POST', '/api/chamados', { ...payload, id, aberto_em: ocorrido_em })

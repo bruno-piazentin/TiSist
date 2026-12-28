@@ -10,8 +10,13 @@ import { opcional, uuid } from '../validacao';
 
 export const abrirChamadoSchema = z.object({
   id: uuid,                                     // UUID gerado no aparelho
-  equipamento_id: uuid,
-  tipo: z.enum(['CORRETIVA', 'PREVENTIVA', 'INSTALACAO', 'TROCA']).default('CORRETIVA'),
+  equipamento_id: opcional(uuid),             // obrigatório, menos no chamado de serviço
+  tipo: z.enum(['CORRETIVA', 'PREVENTIVA', 'INSTALACAO', 'TROCA', 'SERVICO']).default('CORRETIVA'),
+  // Chamado de serviço (configuração de impressora, relatório, usuário...): loja e categoria do serviço
+  loja_id: opcional(uuid),
+  categoria_servico_id: opcional(uuid),
+  executado: z.boolean().default(false),      // serviço já feito: o chamado é registrado encerrado
+  solucao: opcional(z.string().trim().max(4000)),
   prioridade: z.enum(['BAIXA', 'MEDIA', 'ALTA', 'CRITICA']).default('MEDIA'),
   categoria_falha_relatada_id: opcional(uuid),
   relato: z.string().min(5, 'Descreva o problema'),
@@ -36,6 +41,8 @@ export async function abrirChamado(db: Db, u: Usuario, d: AbrirChamado) {
   if (!pode(u, 'chamado.abrir')) throw new HttpError(403, 'Seu perfil não permite abrir chamado');
   const existente = await db.one('SELECT id, numero FROM chamado WHERE id = $1', [d.id]);
   if (existente) return { ...existente, duplicado: true };
+  if (d.tipo === 'SERVICO') return abrirServico(db, u, d);
+  if (!d.equipamento_id) throw new HttpError(400, 'Escolha o equipamento do chamado');
   const e = await db.one(`SELECT e.id, e.status, e.loja_id, l.critica, p.modelo, g.codigo AS grupo
                             FROM equipamento e JOIN loja l ON l.id = e.loja_id
                             JOIN produto p ON p.id = e.produto_id JOIN grupo_produto g ON g.id = e.grupo_id
@@ -113,12 +120,43 @@ export async function abrirChamado(db: Db, u: Usuario, d: AbrirChamado) {
            aviso_garantia: ch.em_garantia ? 'Equipamento em garantia: acione o fabricante antes de orçar com fornecedor local.' : null };
 }
 
+/**
+ * Chamado de serviço: não movimenta equipamento. A loja vem do equipamento, se houver um, ou da abertura.
+ * "Já executado" registra o chamado encerrado, com o que foi feito, e só a equipe de TI pode usar.
+ */
+async function abrirServico(db: Db, u: Usuario, d: AbrirChamado) {
+  if (!d.categoria_servico_id) throw new HttpError(400, 'Escolha a categoria do serviço');
+  if (d.transito || d.resolvido_remoto) throw new HttpError(400, 'Chamado de serviço não movimenta equipamento');
+  let loja = d.loja_id;
+  if (d.equipamento_id) {
+    const e = await db.one('SELECT id, status, loja_id FROM equipamento WHERE id = $1', [d.equipamento_id]);
+    if (!e) throw new HttpError(404, 'Equipamento não encontrado ou sem acesso');
+    if (['BAIXADO', 'DESCARTADO', 'CANCELADO'].includes(e.status)) throw new HttpError(422, 'Não é possível abrir chamado para equipamento baixado, descartado ou com cadastro cancelado');
+    loja = e.loja_id;
+  }
+  if (!loja) throw new HttpError(400, 'Escolha a loja do chamado');
+  const aberto = d.aberto_em ?? new Date().toISOString();
+  if (Date.parse(aberto) > Date.now() + 5 * 60_000) throw new HttpError(422, 'A data do serviço não pode ser no futuro');
+  if (d.executado) {
+    if (!pode(u, 'chamado.tratar')) throw new HttpError(403, 'Só a equipe de TI registra serviço já executado');
+    if (!d.solucao || d.solucao.length < 3) throw new HttpError(400, 'Descreva o que foi feito');
+  }
+  return db.one(
+    `INSERT INTO chamado (id, tipo, prioridade, equipamento_id, loja_id, categoria_servico_id, relato, solicitante_id, aberto_em,
+                          situacao, encerrado_em, solucao, tecnico_id)
+     VALUES ($1, 'SERVICO', $2, $3, $4, $5, $6, $7, $8, CASE WHEN $9 THEN 'ENCERRADO' ELSE 'ABERTO' END,
+             CASE WHEN $9 THEN $8::timestamptz END, $10, CASE WHEN $9 THEN $7::uuid END)
+     RETURNING id, numero, prioridade, situacao, em_garantia, reincidente`,
+    [d.id, d.prioridade, d.equipamento_id, loja, d.categoria_servico_id, d.relato, u.id, aberto, d.executado, d.solucao]);
+}
+
 const SELECT_CHAMADO = `
-  SELECT c.*, e.descricao AS equipamento, e.numero_serie, e.status AS status_equipamento, p.modelo,
+  SELECT c.*, e.descricao AS equipamento, cs.nome AS categoria_servico, (SELECT rg.numero FROM registro rg WHERE rg.id = c.registro_id) AS registro, e.numero_serie, e.status AS status_equipamento, p.modelo,
          l.codigo AS loja_codigo, l.nome_fantasia AS loja, f.razao_social AS fornecedor,
          cr.nome AS categoria_relatada, cf.nome AS categoria_confirmada, us.nome AS solicitante, tc.nome AS tecnico,
          extract(day FROM now() - coalesce((SELECT max(ocorrido_em) FROM movimentacao mv WHERE mv.chamado_id = c.id), c.aberto_em))::int AS dias_sem_movimento
-    FROM chamado c JOIN equipamento e ON e.id = c.equipamento_id JOIN produto p ON p.id = e.produto_id
+    FROM chamado c LEFT JOIN equipamento e ON e.id = c.equipamento_id LEFT JOIN produto p ON p.id = e.produto_id
+    LEFT JOIN categoria_servico cs ON cs.id = c.categoria_servico_id
     JOIN loja l ON l.id = c.loja_id LEFT JOIN fornecedor f ON f.id = c.fornecedor_id
     LEFT JOIN categoria_falha cr ON cr.id = c.categoria_falha_relatada_id LEFT JOIN categoria_falha cf ON cf.id = c.categoria_falha_id
     JOIN usuario us ON us.id = c.solicitante_id LEFT JOIN usuario tc ON tc.id = c.tecnico_id`;
@@ -135,7 +173,10 @@ export function rotasChamados(r: Router) {
     if (q.get('loja')) add('c.loja_id = ?', q.get('loja'));
     if (q.get('equipamento')) add('c.equipamento_id = ?', q.get('equipamento'));
     if (q.get('prioridade')) add('c.prioridade = ?::prioridade', q.get('prioridade'));
-    if (q.get('q')) add(`(e.descricao ILIKE ? OR e.numero_serie ILIKE $${p.length + 1} OR c.relato ILIKE $${p.length + 1} OR c.numero::text = $${p.length + 2})`, `%${q.get('q')}%`);
+    if (q.get('tipo') === 'SERVICO') f.push(`c.tipo = 'SERVICO'`);
+    else if (q.get('tipo') === 'EQUIPAMENTO') f.push(`c.tipo <> 'SERVICO'`);
+    if (q.get('categoria_servico')) add('c.categoria_servico_id = ?', q.get('categoria_servico'));
+    if (q.get('q')) add(`(e.descricao ILIKE ? OR e.numero_serie ILIKE $${p.length + 1} OR c.relato ILIKE $${p.length + 1} OR cs.nome ILIKE $${p.length + 1} OR c.solucao ILIKE $${p.length + 1} OR c.numero::text = $${p.length + 2})`, `%${q.get('q')}%`);
     if (q.get('q')) p.push(q.get('q'));
     const linhas = await tx(u.id, db => db.query(
       `${SELECT_CHAMADO} ${f.length ? 'WHERE ' + f.join(' AND ') : ''}
@@ -190,11 +231,19 @@ export function rotasChamados(r: Router) {
 
   r.post('/api/chamados/:id/encerrar', async ({ usuario, params, body }) => {
     const u = exigir(usuario, 'chamado.tratar');
-    const d = validar(z.object({ categoria_falha_id: uuid, causa_raiz: z.string().min(3), diagnostico: opcional(z.string()) }), body);
     return tx(u.id, async db => {
-      const c = await db.one(`SELECT c.id, e.status FROM chamado c JOIN equipamento e ON e.id = c.equipamento_id
+      const c = await db.one(`SELECT c.id, c.tipo, e.status FROM chamado c LEFT JOIN equipamento e ON e.id = c.equipamento_id
                                WHERE c.id = $1 AND c.situacao NOT IN ('ENCERRADO','CANCELADO')`, [params.id]);
       if (!c) throw new HttpError(404, 'Chamado inexistente ou já encerrado');
+      if (c.tipo === 'SERVICO') {
+        // Serviço: registra o que foi feito; não depende do status do equipamento (o serviço não o movimenta)
+        const s = validar(z.object({ solucao: z.string().trim().min(3, 'Descreva o que foi feito').max(4000), categoria_servico_id: opcional(uuid) }), body);
+        await db.query(`UPDATE chamado SET situacao = 'ENCERRADO', encerrado_em = now(), solucao = $2,
+                          categoria_servico_id = coalesce($3, categoria_servico_id), tecnico_id = coalesce(tecnico_id, $4) WHERE id = $1`,
+                       [params.id, s.solucao, s.categoria_servico_id, u.id]);
+        return { ok: true };
+      }
+      const d = validar(z.object({ categoria_falha_id: uuid, causa_raiz: z.string().min(3), diagnostico: opcional(z.string()) }), body);
       if (!['ATIVO', 'EM_RESERVA', 'EM_ESTOQUE'].includes(c.status)) {
         throw new HttpError(422, 'Encerre somente após o retorno do equipamento: movimente para Ativo ou Em reserva, com o teste registrado');
       }
@@ -206,11 +255,16 @@ export function rotasChamados(r: Router) {
 
   r.post('/api/chamados/:id/cancelar', async ({ usuario, params, body }) => {
     const u = exigir(usuario, 'chamado.tratar');
-    const d = validar(z.object({ motivo: z.string().min(5), teste_ok: z.literal(true, { errorMap: () => ({ message: 'Confirme que o equipamento foi testado e funciona' }) }) }), body);
     return tx(u.id, async db => {
-      const c = await db.one(`SELECT c.id, c.equipamento_id, e.status FROM chamado c JOIN equipamento e ON e.id = c.equipamento_id
+      const c = await db.one(`SELECT c.id, c.tipo, c.equipamento_id, e.status FROM chamado c LEFT JOIN equipamento e ON e.id = c.equipamento_id
                                WHERE c.id = $1 AND c.situacao NOT IN ('ENCERRADO','CANCELADO')`, [params.id]);
       if (!c) throw new HttpError(404, 'Chamado inexistente ou já encerrado');
+      if (c.tipo === 'SERVICO') {
+        const s = validar(z.object({ motivo: z.string().trim().min(5, 'Informe o motivo (mínimo de 5 caracteres)') }), body);
+        await db.query(`UPDATE chamado SET situacao = 'CANCELADO', encerrado_em = now(), causa_raiz = $2 WHERE id = $1`, [c.id, s.motivo]);
+        return { ok: true };
+      }
+      const d = validar(z.object({ motivo: z.string().min(5), teste_ok: z.literal(true, { errorMap: () => ({ message: 'Confirme que o equipamento foi testado e funciona' }) }) }), body);
       if (c.status === 'AGUARDANDO_ORCAMENTO') {
         await movimentar(db, u, c.equipamento_id, { id: randomUUID(), status_novo: 'ATIVO', motivo: `Chamado cancelado: ${d.motivo}`,
           chamado_id: c.id, teste_ok: true, confirmou_receb: false, destino_tipo: null, loja_destino_id: null,

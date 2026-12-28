@@ -7,6 +7,7 @@ import {
 } from '../ui';
 import { DecidirOrcamento } from './Aprovacoes';
 import { LancarCusto } from './Custos';
+import { NovoChamado } from './NovoChamado';
 
 /** Onde o chamado é atendido (escolhido na abertura). */
 export const LOCAL_ATENDIMENTO: Record<string, { rotulo: string; cor: string }> = {
@@ -17,15 +18,23 @@ export const LOCAL_ATENDIMENTO: Record<string, { rotulo: string; cor: string }> 
 };
 
 export function Chamados() {
-  const { ref, navegar, avisar } = useApp();
-  const [f, setF] = useState({ situacao: 'abertos', loja: '', prioridade: '', q: '' });
+  const { ref, navegar, avisar, pode } = useApp();
+  // Filtros iniciais pelo endereço (ex.: cards do painel: /chamados?situacao=ENCERRADO&loja=...)
+  const [f, setF] = useState(() => {
+    const qs = new URLSearchParams(location.search);
+    return { situacao: qs.get('situacao') || 'abertos', loja: qs.get('loja') || '', prioridade: qs.get('prioridade') || '', tipo: qs.get('tipo') || '', q: '' };
+  });
+  const [novo, setNovo] = useState(false);
   const params = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as any).toString();
   const r = useCarregar(() => api('GET', '/api/chamados?' + params), [params]);
   return (
     <>
       <div className="topo">
         <div><div className="migalha">Operação</div><h1>Chamados</h1></div>
-        <div className="acoes"><button className="btn" onClick={() => baixarCsv('/api/chamados?' + params, 'chamados').catch(e => avisar(e.message, 'erro'))}>Exportar CSV</button></div>
+        <div className="acoes">
+          <button className="btn" onClick={() => baixarCsv('/api/chamados?' + params, 'chamados').catch(e => avisar(e.message, 'erro'))}>Exportar CSV</button>
+          {pode('chamado.abrir') && <button className="btn primario" onClick={() => setNovo(true)}>Abrir chamado</button>}
+        </div>
       </div>
       <div className="filtros">
         <input type="search" aria-label="Pesquisar chamados" placeholder="Nº, equipamento, série ou relato…" value={f.q} onChange={e => setF({ ...f, q: e.target.value })} />
@@ -34,19 +43,25 @@ export function Chamados() {
           {Object.entries(SITUACAO_CHAMADO).map(([k, s]) => <option key={k} value={k}>{s.rotulo}</option>)}
         </select>
         <Opcoes itens={ref.lojas} valor={f.loja} onChange={v => setF({ ...f, loja: v })} vazio="Todas as lojas" rotulo={l => `${l.codigo} – ${l.nome_fantasia}`} />
+        <select aria-label="Tipo de chamado" value={f.tipo} onChange={e => setF({ ...f, tipo: e.target.value })}>
+          <option value="">Equipamento e serviço</option><option value="EQUIPAMENTO">Só de equipamento</option><option value="SERVICO">Só de serviço</option>
+        </select>
         <select aria-label="Prioridade" value={f.prioridade} onChange={e => setF({ ...f, prioridade: e.target.value })}><option value="">Todas as prioridades</option>{Object.entries(PRIORIDADE).map(([k, p]) => <option key={k} value={k}>{p.rotulo}</option>)}</select>
       </div>
       <div className="card">
         <Carregando {...r}>{() => <Tabela linhas={r.dados} onClick={l => navegar('/chamados/' + l.id)} vazio="Nenhum chamado" colunas={[
           { t: 'Nº', c: l => <strong>{l.numero}</strong> },
           { t: 'Prioridade', c: l => <Pill mapa={PRIORIDADE} valor={l.prioridade} /> },
-          { t: 'Equipamento', c: l => <>{l.equipamento}<div className="muted small"><span className="mono">{l.modelo}</span> · {l.loja_codigo}</div></> },
+          { t: 'Equipamento / serviço', c: l => l.tipo === 'SERVICO'
+              ? <><span className="pill p-azul" style={{ marginRight: 6 }}>Serviço</span>{l.categoria_servico}<div className="muted small">{l.equipamento ? <>{l.equipamento} · </> : ''}{l.loja_codigo}</div></>
+              : <>{l.equipamento}<div className="muted small"><span className="mono">{l.modelo}</span> · {l.loja_codigo}</div></> },
           { t: 'Relato', c: l => <span className="small">{l.relato.length > 70 ? l.relato.slice(0, 70) + '…' : l.relato}</span>, movel: false },
           { t: 'Aberto', c: l => dataHora(l.aberto_em), movel: false },
           { t: 'Situação', c: l => <><Pill mapa={SITUACAO_CHAMADO} valor={l.situacao} />{l.reincidente && <span className="pill p-vermelho" style={{ marginLeft: 4 }}>reincidente</span>}{l.em_garantia && <span className="pill p-verde" style={{ marginLeft: 4 }}>garantia</span>}{(l.local_atendimento === 'LAB_TI' || l.local_atendimento === 'EXTERNA') && <span style={{ marginLeft: 4 }}><Pill mapa={LOCAL_ATENDIMENTO} valor={l.local_atendimento} /></span>}</> },
           { t: 'Sem movimento', num: true, c: l => l.situacao === 'ENCERRADO' || l.situacao === 'CANCELADO' ? '—' : `${num(l.dias_sem_movimento)} d`, movel: false },
         ]} />}</Carregando>
       </div>
+      {novo && <NovoChamado onFechar={() => setNovo(false)} onOk={r.recarregar} />}
     </>
   );
 }
@@ -62,6 +77,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
       const c = r.dados;
       const aberto = !['ENCERRADO', 'CANCELADO'].includes(c.situacao);
       const aprovado = c.orcamentos.find((o: any) => o.status === 'APROVADO');
+      if (c.tipo === 'SERVICO') return <ServicoDetalhe c={c} recarregar={r.recarregar} />;
       return (
         <>
           <Voltar padrao="/chamados" />
@@ -134,6 +150,74 @@ export function ChamadoDetalhe({ id }: { id: string }) {
         </>
       );
     }}</Carregando>
+  );
+}
+
+/** Detalhe do chamado de serviço: o que foi pedido, o que foi feito, quem e quando. Não tem orçamento nem movimentação. */
+function ServicoDetalhe({ c, recarregar }: { c: any; recarregar: () => void }) {
+  const { pode } = useApp();
+  const [modal, setModal] = useState<'' | 'encerrar' | 'cancelar' | 'custo'>('');
+  const aberto = !['ENCERRADO', 'CANCELADO'].includes(c.situacao);
+  return (
+    <>
+      <Voltar padrao="/chamados" />
+      <div className="topo">
+        <div>
+          <div className="migalha"><Link para="/chamados">Chamados</Link> / {c.loja_codigo}</div>
+          <h1>Chamado nº {c.numero}</h1>
+          <div className="muted small" style={{ marginTop: 4 }}>
+            <span className="pill p-azul" style={{ marginRight: 6 }}>Serviço</span>{c.categoria_servico} · {c.loja_codigo} – {c.loja}
+            {c.equipamento_id && <> · <Link para={'/equipamentos/' + c.equipamento_id}>{c.equipamento}</Link></>}
+          </div>
+        </div>
+        <div className="acoes">
+          <Pill mapa={SITUACAO_CHAMADO} valor={c.situacao} /> <Pill mapa={PRIORIDADE} valor={c.prioridade} />
+          {aberto && pode('chamado.tratar') && <button className="btn sucesso" onClick={() => setModal('encerrar')}>Encerrar</button>}
+          {aberto && pode('chamado.tratar') && <button className="btn perigo" onClick={() => setModal('cancelar')}>Cancelar</button>}
+          {c.equipamento_id && pode('custo.lancar') && <button className="btn" onClick={() => setModal('custo')}>Lançar custo</button>}
+        </div>
+      </div>
+      <div className="grade g3" style={{ marginBottom: 16 }}>
+        <div className="card span2"><h2>Serviço</h2><dl className="dl">
+          <dt>Categoria</dt><dd>{c.categoria_servico}</dd>
+          <dt>O que foi pedido</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{c.relato}</dd>
+          <dt>O que foi feito</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{c.solucao || (aberto ? <span className="muted">ainda não executado</span> : '—')}</dd>
+          {c.situacao === 'CANCELADO' && <><dt>Motivo do cancelamento</dt><dd>{c.causa_raiz || '—'}</dd></>}
+          <dt>Solicitante</dt><dd>{c.solicitante}</dd><dt>Executado por</dt><dd>{c.tecnico || '—'}</dd>
+        </dl></div>
+        <div className="card"><h2>Datas</h2><dl className="dl">
+          <dt>Abertura</dt><dd>{dataHora(c.aberto_em)}</dd>
+          <dt>{c.situacao === 'CANCELADO' ? 'Cancelamento' : 'Encerramento'}</dt><dd>{dataHora(c.encerrado_em)}</dd>
+          {c.registro && <><dt>Registro</dt><dd><Link para={'/registros/' + c.registro}>{c.registro}</Link></dd></>}
+        </dl></div>
+      </div>
+      {c.custos.length > 0 && <div className="card"><h2>Custos realizados</h2>
+        <Tabela linhas={c.custos} colunas={[{ t: 'Tipo', c: x => TIPO_CUSTO[x.tipo] }, { t: 'Competência', c: x => String(x.competencia).slice(0, 7) }, { t: 'Valor', num: true, c: x => moeda(x.valor) }]} />
+      </div>}
+      {modal === 'encerrar' && <EncerrarServico c={c} onFechar={() => setModal('')} onOk={recarregar} />}
+      {modal === 'cancelar' && <Cancelar c={c} onFechar={() => setModal('')} onOk={recarregar} />}
+      {modal === 'custo' && <LancarCusto inicial={{ equipamento_id: c.equipamento_id, chamado_id: c.id }} rotuloEquip={c.equipamento} onFechar={() => setModal('')} onOk={recarregar} />}
+    </>
+  );
+}
+
+function EncerrarServico({ c, onFechar, onOk }: any) {
+  const { ref, avisar } = useApp();
+  const { v, set } = useForm<any>({ solucao: c.solucao || '', categoria_servico_id: c.categoria_servico_id || '' });
+  const acao = useAcao();
+  const salvar = async () => {
+    if (await acao.executar(() => api('POST', `/api/chamados/${c.id}/encerrar`, { solucao: v.solucao, categoria_servico_id: v.categoria_servico_id || null }))) {
+      avisar('Chamado de serviço encerrado'); onOk(); onFechar();
+    }
+  };
+  return (
+    <Modal titulo="Encerrar chamado de serviço" onFechar={onFechar} rodape={<><button className="btn" onClick={onFechar}>Cancelar</button><button className="btn sucesso" disabled={acao.enviando || v.solucao.trim().length < 3} onClick={salvar}>Encerrar</button></>}>
+      {acao.erro && <div className="aviso erro" role="alert">{acao.erro}</div>}
+      <div className="campos">
+        <Campo rotulo="Categoria do serviço" largo><Opcoes itens={ref.categoriasServico ?? []} valor={v.categoria_servico_id} onChange={set('categoria_servico_id')} rotulo={x => x.nome} vazio={false} /></Campo>
+        <Campo rotulo="O que foi feito" obrigatorio largo><textarea value={v.solucao} onChange={set('solucao')} autoFocus /></Campo>
+      </div>
+    </Modal>
   );
 }
 
@@ -233,12 +317,17 @@ function Cancelar({ c, onFechar, onOk }: any) {
   const { avisar } = useApp();
   const { v, set } = useForm<any>({ motivo: '', teste_ok: false });
   const acao = useAcao();
-  const salvar = async () => { if (await acao.executar(() => api('POST', `/api/chamados/${c.id}/cancelar`, v))) { avisar('Chamado cancelado e equipamento de volta a Ativo'); onOk(); onFechar(); } };
+  const servico = c.tipo === 'SERVICO';
+  const salvar = async () => {
+    if (await acao.executar(() => api('POST', `/api/chamados/${c.id}/cancelar`, servico ? { motivo: v.motivo } : v))) {
+      avisar(servico ? 'Chamado de serviço cancelado' : 'Chamado cancelado e equipamento de volta a Ativo'); onOk(); onFechar();
+    }
+  };
   return (
     <Modal titulo="Cancelar chamado" onFechar={onFechar} rodape={<><button className="btn" onClick={onFechar}>Voltar</button><button className="btn perigo" disabled={acao.enviando} onClick={salvar}>Cancelar chamado</button></>}>
       {acao.erro && <div className="aviso erro" role="alert">{acao.erro}</div>}
-      <Campo rotulo="Motivo (resolvido sem custo, chamado indevido…)" obrigatorio><textarea value={v.motivo} onChange={set('motivo')} /></Campo>
-      <label className="check" style={{ marginTop: 12 }}><input type="checkbox" checked={v.teste_ok} onChange={set('teste_ok')} /> Equipamento testado e funcionando</label>
+      <Campo rotulo={servico ? 'Motivo (pedido duplicado, não será feito…)' : 'Motivo (resolvido sem custo, chamado indevido…)'} obrigatorio><textarea value={v.motivo} onChange={set('motivo')} /></Campo>
+      {!servico && <label className="check" style={{ marginTop: 12 }}><input type="checkbox" checked={v.teste_ok} onChange={set('teste_ok')} /> Equipamento testado e funcionando</label>}
     </Modal>
   );
 }

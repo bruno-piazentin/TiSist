@@ -8,6 +8,27 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.21.0 (28/12/2026)
+
+- **Abrir chamado pela tela Chamados**: botão **Abrir chamado**, com a escolha entre
+  - **Serviço**: configuração de impressora, ajuste de relatório, criação de usuário, importação de vendas e
+    outros serviços, sem equipamento. Informa loja, categoria, prioridade e o que foi pedido;
+  - **Equipamento**: procura o equipamento (descrição, série, patrimônio ou modelo) e abre o chamado como na
+    tela do equipamento.
+- **Serviço já executado**: a equipe de TI pode registrar o serviço já feito, com o que foi feito e a data e
+  hora; o chamado entra encerrado. **Registrar e abrir outro** mantém loja, categoria e data para lançar vários.
+- Chamado de serviço aberto é encerrado com **o que foi feito**; não tem orçamento nem movimentação.
+  Cancelar o registro de um serviço lançado já executado (ex.: loja errada) deixa o chamado Cancelado.
+- Lista de chamados: filtro **Só de equipamento / Só de serviço**; a pesquisa procura também na categoria e no
+  que foi feito.
+- **Categorias de serviço** em Cadastros base (já vêm: Configuração de impressora, Ajuste de relatório,
+  Criação de usuário, Importação de vendas, Instalação de programa, Suporte ao usuário, Outros).
+- **Visão geral: cards clicáveis.** Custo leva a Custos; Em manutenção e Reincidência abrem a aba
+  correspondente; Em trânsito leva aos equipamentos em trânsito; Chamados abertos e MTTR levam à lista de
+  chamados já filtrada (com a loja escolhida no painel).
+- Banco de dados: scripts `db/29_tipo_servico.sql` e `db/30_chamado_servico.sql` (rodam no `sisti atualizar`).
+  Os indicadores de manutenção (MTTR, reincidência, SLA, orçamento sem resposta) não contam chamados de serviço.
+
 ## 1.20.0 (23/12/2026)
 
 - **Cópia do backup numa pasta do seu computador**, em **Parâmetros → Backup → Cópia neste computador**

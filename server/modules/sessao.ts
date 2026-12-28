@@ -96,7 +96,7 @@ export function rotasSessao(r: Router) {
     const u = exigir(usuario);
     return tx(u.id, async db => {
       const [lojas, departamentos, grupos, marcas, fabricantes, marcaFabricante, produtos, fornecedores, servicos,
-             categorias, perfis, transicoes, parametros] = await Promise.all([
+             categorias, categoriasServico, perfis, transicoes, parametros] = await Promise.all([
         db.query(`SELECT id, codigo, nome_fantasia, tipo, situacao, critica, area_m2, qtd_checkouts, ativo FROM loja
                    WHERE $1 OR id = ANY($2::uuid[]) ORDER BY codigo`, [u.rede_toda, u.lojas]),
         db.query('SELECT id, codigo, nome, centro_custo, ativo FROM departamento ORDER BY nome'),
@@ -109,12 +109,13 @@ export function rotasSessao(r: Router) {
         db.query('SELECT id, razao_social, tipos, homologado, sla_orcamento_dias, sla_reparo_dias, ativo FROM fornecedor ORDER BY razao_social'),
         db.query('SELECT id, tipo, descricao, unidade_cobranca, valor_referencia, ativo FROM servico ORDER BY descricao'),
         db.query('SELECT id, codigo, nome, grupo_id, ativo FROM categoria_falha ORDER BY nome'),
+        db.query('SELECT id, nome, ativo FROM categoria_servico ORDER BY nome'),
         db.query('SELECT id, codigo, nome FROM perfil ORDER BY nome'),
         db.query('SELECT * FROM transicao_status'),
         db.query('SELECT chave, valor, descricao, grupo FROM parametro ORDER BY grupo, chave'),
       ]);
       return { lojas, departamentos, grupos, marcas, fabricantes, marcaFabricante, produtos, fornecedores, servicos,
-               categorias, perfis, transicoes, parametros, geradoEm: new Date().toISOString() };
+               categorias, categoriasServico, perfis, transicoes, parametros, geradoEm: new Date().toISOString() };
     });
   });
 

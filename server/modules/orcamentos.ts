@@ -40,6 +40,7 @@ async function gravar(db: Db, usuarioId: string, d: z.infer<typeof orcamentoSche
   const c = await db.one(`SELECT id, equipamento_id, loja_id, situacao FROM chamado WHERE id = $1`, [d.chamado_id]);
   if (!c) throw new HttpError(404, 'Chamado não encontrado');
   if (['ENCERRADO', 'CANCELADO'].includes(c.situacao)) throw new HttpError(422, 'Chamado encerrado não recebe orçamento');
+  if (!c.equipamento_id) throw new HttpError(422, 'Chamado de serviço sem equipamento não recebe orçamento');
   const f = await db.one('SELECT homologado FROM fornecedor WHERE id = $1', [d.fornecedor_id]);
   if (!f?.homologado) throw new HttpError(422, 'Somente fornecedores homologados podem orçar');
   const soma = (t: string[]) => d.itens.filter(i => t.includes(i.tipo)).reduce((s, i) => s + Math.round(i.quantidade * i.valor_unitario * 100) / 100, 0);

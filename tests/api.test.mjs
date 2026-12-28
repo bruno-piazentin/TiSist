@@ -973,5 +973,32 @@ await caso('backup: cópia local só para quem pode, com nome do computador e ar
   assert.equal(c?.arquivo, 'sisti-20990101-0200.dump', 'cópia local aparece na tela');
 });
 
+await caso('chamado de serviço: aberto sem equipamento, já executado, encerrado e cancelado pelo registro', async () => {
+  const cat = ref.categoriasServico?.find(c => c.nome === 'Criação de usuário');
+  assert.ok(cat, 'categorias de serviço vêm no /api/ref');
+  const L05 = ref.lojas.find(l => l.codigo === 'L05') ?? (await chamar(G, 'GET', '/api/ref')).dados.lojas.find(l => l.codigo === 'L05');
+  const base = { tipo: 'SERVICO', categoria_servico_id: cat.id, relato: 'Criar usuário do caixa novo' };
+  assert.equal((await chamar(GR, 'POST', '/api/chamados', { ...base, id: randomUUID() })).status, 400, 'sem loja');
+  assert.equal((await chamar(GR, 'POST', '/api/chamados', { ...base, id: randomUUID(), loja_id: L01.id, categoria_servico_id: null })).status, 400, 'sem categoria');
+  assert.equal((await chamar(GR, 'POST', '/api/chamados', { ...base, id: randomUUID(), loja_id: L01.id, executado: true, solucao: 'Feito' })).status, 403, 'gerente não registra executado');
+  assert.notEqual((await chamar(GR, 'POST', '/api/chamados', { ...base, id: randomUUID(), loja_id: L05.id })).status, 200, 'loja fora do acesso');
+  const aberto = await chamar(GR, 'POST', '/api/chamados', { ...base, id: randomUUID(), loja_id: L01.id });
+  assert.equal(aberto.status, 200, JSON.stringify(aberto.dados)); assert.equal(aberto.dados.situacao, 'ABERTO');
+  assert.equal((await chamar(T, 'POST', `/api/chamados/${aberto.dados.id}/encerrar`, {})).status, 400, 'encerrar exige o que foi feito');
+  assert.equal((await chamar(T, 'POST', `/api/chamados/${aberto.dados.id}/encerrar`, { solucao: 'Usuário criado no PDV' })).status, 200);
+  const det = (await chamar(T, 'GET', '/api/chamados/' + aberto.dados.id)).dados;
+  assert.equal(det.situacao, 'ENCERRADO'); assert.equal(det.solucao, 'Usuário criado no PDV'); assert.equal(det.categoria_servico, cat.nome);
+  assert.equal((await chamar(T, 'POST', '/api/chamados', { ...base, id: randomUUID(), loja_id: L01.id, executado: true })).status, 400, 'executado exige o que foi feito');
+  const quando = new Date(Date.now() - 2 * 86400_000).toISOString();
+  const feito = await chamar(T, 'POST', '/api/chamados', { ...base, id: randomUUID(), loja_id: L01.id, executado: true, solucao: 'Usuário criado', aberto_em: quando });
+  assert.equal(feito.status, 200, JSON.stringify(feito.dados)); assert.equal(feito.dados.situacao, 'ENCERRADO'); assert.ok(feito.dados.registro, 'tem registro');
+  const lista = (await chamar(T, 'GET', '/api/chamados?situacao=ENCERRADO&tipo=SERVICO')).dados;
+  assert.ok(lista.some(c => c.id === feito.dados.id)); assert.ok(lista.every(c => c.tipo === 'SERVICO'));
+  assert.ok(!(await chamar(T, 'GET', '/api/chamados?situacao=ENCERRADO&tipo=EQUIPAMENTO')).dados.some(c => c.tipo === 'SERVICO'));
+  const canc = await chamar(G, 'POST', `/api/registros/${feito.dados.registro}/cancelar`, { motivo: 'Lançado na loja errada' });
+  assert.equal(canc.status, 200, JSON.stringify(canc.dados));
+  assert.equal((await chamar(T, 'GET', '/api/chamados/' + feito.dados.id)).dados.situacao, 'CANCELADO');
+});
+
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

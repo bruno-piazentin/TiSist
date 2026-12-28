@@ -147,7 +147,7 @@ export function rotasDashboard(r: Router) {
         SELECT c.id, c.numero, e.descricao, l.codigo, extract(day FROM now() - c.aberto_em)::int AS dias
           FROM chamado c JOIN equipamento e ON e.id = c.equipamento_id JOIN loja l ON l.id = c.loja_id
           LEFT JOIN fornecedor f ON f.id = c.fornecedor_id
-         WHERE c.situacao IN ('ABERTO','EM_ORCAMENTO') AND NOT EXISTS (SELECT 1 FROM orcamento o WHERE o.chamado_id = c.id)
+         WHERE c.situacao IN ('ABERTO','EM_ORCAMENTO') AND c.tipo <> 'SERVICO' AND NOT EXISTS (SELECT 1 FROM orcamento o WHERE o.chamado_id = c.id)
            AND now() - c.aberto_em > make_interval(days => coalesce(f.sla_orcamento_dias, 3)) AND ${fL('c.loja_id')}`, L);
       semOrcamento.forEach((c: any) => alertas.push({ tipo: 'Orçamento sem resposta', nivel: 'medio', texto: `Chamado ${c.numero} – ${c.descricao} (${c.codigo}) há ${c.dias} dias sem orçamento`, link: `/chamados/${c.id}` }));
       const garantias = await db.query(`

@@ -427,7 +427,7 @@ function Movimentar({ e, transicoes, ref_, onFechar, onOk }: { e: any; transicoe
   );
 }
 
-function AbrirChamado({ e, onFechar, onOk }: { e: any; onFechar: () => void; onOk: () => void }) {
+export function AbrirChamado({ e, onFechar, onOk }: { e: any; onFechar: () => void; onOk: () => void }) {
   const { ref, avisar, pode, usuario } = useApp();
   const { v, set } = useForm<any>({ relato: '', categoria_falha_relatada_id: '', prioridade: 'MEDIA', tipo: 'CORRETIVA', resolvido_remoto: false,
                                     movimentacao: 'LOCAL', destinatario: '', documento: '', motivo_mov: '' });

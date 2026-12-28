@@ -136,6 +136,13 @@ const ENTIDADES: Record<string, Entidade> = {
     uso: [{ rotulo: 'orçamento(s) em andamento com este serviço', sql: `SELECT count(DISTINCT o.id) FROM orcamento_item i JOIN orcamento o ON o.id = i.orcamento_id
                                                                       WHERE i.servico_id = $1 AND o.status IN ('RASCUNHO','SOLICITADO','RECEBIDO','EM_ANALISE')` }],
   },
+  categorias_servico: {
+    tabela: 'categoria_servico', permissao: 'cadastro.gerir', ordem: 'nome',
+    schema: z.object({ nome: z.string().trim().min(2).max(80) }),
+    ativo: 'ativo', nome: 'nome',
+    uso: [{ rotulo: 'chamado(s) de serviço em aberto com esta categoria', sql: `SELECT count(*) FROM chamado WHERE categoria_servico_id = $1
+                                                                  AND situacao NOT IN ('ENCERRADO','CANCELADO')` }],
+  },
   categorias: {
     tabela: 'categoria_falha', permissao: 'cadastro.gerir', ordem: 'nome',
     schema: z.object({ codigo: z.string().min(2).max(20), nome: z.string().min(2), grupo_id: opcional(uuid) }),

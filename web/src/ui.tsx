@@ -220,8 +220,15 @@ export function useAcao() {
   return { enviando, erro, setErro, executar };
 }
 
-export function Kpi({ rotulo, valor, sub, alerta }: { rotulo: string; valor: ReactNode; sub?: ReactNode; alerta?: boolean }) {
-  return <div className={'card kpi' + (alerta ? ' alerta' : '')}><div className="rotulo">{rotulo}</div><div className="valor">{valor}</div>{sub && <div className="sub">{sub}</div>}</div>;
+/** Card de indicador. Com `para` (endereço) ou `onClick`, o card inteiro é clicável e leva ao detalhe. */
+export function Kpi({ rotulo, valor, sub, alerta, para, onClick, dica }: {
+  rotulo: string; valor: ReactNode; sub?: ReactNode; alerta?: boolean; para?: string; onClick?: () => void; dica?: string;
+}) {
+  const classe = 'card kpi' + (alerta ? ' alerta' : '') + (para || onClick ? ' kpi-link' : '');
+  const corpo = <><div className="rotulo">{rotulo}</div><div className="valor">{valor}</div>{sub && <div className="sub">{sub}</div>}</>;
+  if (para) return <a href={para} className={classe} title={dica} onClick={e => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); irPara(para); }}>{corpo}</a>;
+  if (onClick) return <button type="button" className={classe} title={dica} onClick={onClick}>{corpo}</button>;
+  return <div className={classe}>{corpo}</div>;
 }
 
 export function Tabela({ colunas, linhas, onClick, vazio = 'Nenhum registro', chave = 'id' }: {

@@ -35,18 +35,20 @@ export function Dashboard() {
         const c = d.cards;
         const variacao = c.custo_periodo_anterior ? ((c.custo_periodo - c.custo_periodo_anterior) / c.custo_periodo_anterior) * 100 : null;
         const meses_ = d.tendencia.map((t: any) => t.mes);
+        const comLoja = (base: string) => base + (loja ? (base.includes('?') ? '&' : '?') + 'loja=' + loja : '');
+        const irAba = (a: typeof aba) => { setAba(a); requestAnimationFrame(() => document.querySelector('.abas')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); };
         return (
           <>
             {offline && <div className="aviso atencao">Dados guardados no aparelho em {new Date(em!).toLocaleString('pt-BR')}.</div>}
             <div className="grade g6" style={{ marginBottom: 16 }}>
-              <Kpi rotulo={`Custo de manutenção (${meses} meses)`} valor={moeda(c.custo_periodo, true)}
+              <Kpi para="/custos" dica="Ver os custos lançados" rotulo={`Custo de manutenção (${meses} meses)`} valor={moeda(c.custo_periodo, true)}
                    sub={<>{variacao === null ? 'sem período anterior' : <span className={variacao > 0 ? 'var-pos' : 'var-neg'}>{variacao > 0 ? '▲' : '▼'} {num(Math.abs(variacao), 1)}% vs. período anterior</span>}
                         {Number(c.custo_previsto) > 0 && <div title="Orçamentos aprovados ainda sem custo lançado: entram pelo valor orçado até o lançamento do custo real">inclui {moeda(c.custo_previsto, true)} orçado, sem custo lançado</div>}</>} />
-              <Kpi rotulo="Em manutenção" valor={num(c.em_manutencao)} sub={`${num(c.aguardando_orcamento)} aguardando orçamento · ${num(100 * c.em_manutencao / (c.parque_ativo || 1), 1)}% do parque`} alerta={c.em_manutencao > 0 && c.em_manutencao / (c.parque_ativo || 1) > 0.05} />
-              <Kpi rotulo="Em trânsito" valor={num(c.em_transito)} sub="entre loja, CD e fornecedor" />
-              <Kpi rotulo="Chamados abertos" valor={num(c.chamados_abertos)} sub={`custo médio ${moeda(c.custo_medio_chamado, true)}`} />
-              <Kpi rotulo="MTTR" valor={c.mttr_dias === null ? '—' : `${num(c.mttr_dias, 1)} dias`} sub={`${num(c.dias_aguardando_orcamento, 1)} dias até aprovar`} />
-              <Kpi rotulo="Reincidência" valor={c.taxa_reincidencia === null ? '—' : `${num(c.taxa_reincidencia, 1)}%`} sub={`SLA cumprido ${c.sla_cumprido_pct === null ? '—' : num(c.sla_cumprido_pct, 0) + '%'}`} alerta={c.taxa_reincidencia > 15} />
+              <Kpi onClick={() => irAba('manutencao')} dica="Ver os equipamentos em manutenção" rotulo="Em manutenção" valor={num(c.em_manutencao)} sub={`${num(c.aguardando_orcamento)} aguardando orçamento · ${num(100 * c.em_manutencao / (c.parque_ativo || 1), 1)}% do parque`} alerta={c.em_manutencao > 0 && c.em_manutencao / (c.parque_ativo || 1) > 0.05} />
+              <Kpi para={comLoja('/equipamentos?status=TRANSITO')} dica="Ver os equipamentos em trânsito" rotulo="Em trânsito" valor={num(c.em_transito)} sub="entre loja, CD e fornecedor" />
+              <Kpi para={comLoja('/chamados?situacao=abertos')} dica="Ver os chamados em aberto" rotulo="Chamados abertos" valor={num(c.chamados_abertos)} sub={`custo médio ${moeda(c.custo_medio_chamado, true)}`} />
+              <Kpi para={comLoja('/chamados?situacao=ENCERRADO&tipo=EQUIPAMENTO')} dica="Ver os chamados de equipamento encerrados" rotulo="MTTR" valor={c.mttr_dias === null ? '—' : `${num(c.mttr_dias, 1)} dias`} sub={`${num(c.dias_aguardando_orcamento, 1)} dias até aprovar`} />
+              <Kpi onClick={() => irAba('reincidencia')} dica="Ver a reincidência por modelo" rotulo="Reincidência" valor={c.taxa_reincidencia === null ? '—' : `${num(c.taxa_reincidencia, 1)}%`} sub={`SLA cumprido ${c.sla_cumprido_pct === null ? '—' : num(c.sla_cumprido_pct, 0) + '%'}`} alerta={c.taxa_reincidencia > 15} />
             </div>
 
             <div className="abas">

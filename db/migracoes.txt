@@ -28,3 +28,5 @@
 26_cancelar_cadastro.sql
 27_importacao_nfe.sql
 28_backup_tela.sql
+29_tipo_servico.sql
+30_chamado_servico.sql

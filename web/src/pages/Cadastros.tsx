@@ -92,6 +92,9 @@ const ENT: Record<string, { titulo: string; perm: string; campos: Def[] }> = {
     { c: 'descricao', r: 'Descrição', obr: true, tabela: true }, { c: 'unidade_cobranca', r: 'Cobrança', tipo: 'lista', opcoes: ['EVENTO', 'HORA'], obr: true, tabela: true },
     { c: 'valor_referencia', r: 'Valor de referência (R$)', tipo: 'numero', tabela: true }, { c: 'sla_dias', r: 'SLA (dias)', tipo: 'numero', tabela: true },
   ] },
+  categorias_servico: { titulo: 'Categorias de serviço', perm: 'cadastro.gerir', campos: [
+    { c: 'nome', r: 'Nome', obr: true, tabela: true },
+  ] },
   categorias: { titulo: 'Categorias de falha', perm: 'cadastro.gerir', campos: [
     { c: 'codigo', r: 'Código', obr: true, tabela: true }, { c: 'nome', r: 'Nome', obr: true, tabela: true }, { c: 'grupo_id', r: 'Grupo', tipo: 'ref', ref: 'grupos', rotuloRef: x => x.nome, tabela: true },
   ] },
