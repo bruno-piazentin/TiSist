@@ -8,7 +8,7 @@ import {
 import { DecidirOrcamento } from './Aprovacoes';
 import { LancarCusto } from './Custos';
 import { NovoChamado } from './NovoChamado';
-import { AnexosChamado } from './AnexosChamado';
+import { AnexosChamado, SugestoesImagem, type Sugestao } from './AnexosChamado';
 
 /** Onde o chamado é atendido (escolhido na abertura). */
 export const LOCAL_ATENDIMENTO: Record<string, { rotulo: string; cor: string }> = {
@@ -163,6 +163,9 @@ function ServicoDetalhe({ c, recarregar }: { c: any; recarregar: () => void }) {
   const excluido = !!c.excluido_em;
   const podeEditar = !excluido && c.situacao !== 'CANCELADO' && pode('chamado.abrir') && (pode('chamado.tratar') || (c.solicitante_id === usuario?.id && c.situacao === 'ABERTO'));
   const podeExcluirChamado = !excluido && ['ADMIN', 'GESTOR_TI', 'COORDENADOR'].includes(usuario?.perfil ?? '');
+  // Chamado aberto com imagem: solução de chamados anteriores com a mesma imagem
+  const sug = useCarregar<Sugestao[]>(() => aberto ? api('GET', `/api/chamados/${c.id}/sugestoes-imagem`) : Promise.resolve([]), [c.id, aberto]);
+  const [solucaoSugerida, setSolucaoSugerida] = useState('');
   return (
     <>
       <Voltar padrao="/chamados" />
@@ -199,13 +202,15 @@ function ServicoDetalhe({ c, recarregar }: { c: any; recarregar: () => void }) {
           {c.registro && <><dt>Registro</dt><dd><Link para={'/registros/' + c.registro}>{c.registro}</Link></dd></>}
         </dl></div>
       </div>
-      <AnexosChamado chamadoId={c.id} podeAnexar={!excluido && pode('chamado.abrir') && (aberto || pode('chamado.tratar') || c.solicitante_id === usuario?.id)} />
+      {aberto && (sug.dados?.length ?? 0) > 0 && <div style={{ marginBottom: 16 }}><SugestoesImagem sugestoes={sug.dados!} procurando={false}
+        onUsar={pode('chamado.tratar') ? (x => { setSolucaoSugerida(x.solucao); setModal('encerrar'); }) : undefined} /></div>}
+      <AnexosChamado onMudou={sug.recarregar} chamadoId={c.id} podeAnexar={!excluido && pode('chamado.abrir') && (aberto || pode('chamado.tratar') || c.solicitante_id === usuario?.id)} />
       {c.custos.length > 0 && <div className="card"><h2>Custos realizados</h2>
         <Tabela linhas={c.custos} colunas={[{ t: 'Tipo', c: x => TIPO_CUSTO[x.tipo] }, { t: 'Competência', c: x => String(x.competencia).slice(0, 7) }, { t: 'Valor', num: true, c: x => moeda(x.valor) }]} />
       </div>}
       {modal === 'editar' && <EditarServico c={c} onFechar={() => setModal('')} onOk={recarregar} />}
       {modal === 'excluir' && <ExcluirServico c={c} onFechar={() => setModal('')} />}
-      {modal === 'encerrar' && <EncerrarServico c={c} onFechar={() => setModal('')} onOk={recarregar} />}
+      {modal === 'encerrar' && <EncerrarServico c={c} sugerida={solucaoSugerida} onFechar={() => { setModal(''); setSolucaoSugerida(''); }} onOk={recarregar} />}
       {modal === 'cancelar' && <Cancelar c={c} onFechar={() => setModal('')} onOk={recarregar} />}
       {modal === 'custo' && <LancarCusto inicial={{ equipamento_id: c.equipamento_id, chamado_id: c.id }} rotuloEquip={c.equipamento} onFechar={() => setModal('')} onOk={recarregar} />}
     </>
@@ -270,9 +275,9 @@ function ExcluirServico({ c, onFechar }: any) {
   );
 }
 
-function EncerrarServico({ c, onFechar, onOk }: any) {
+function EncerrarServico({ c, sugerida, onFechar, onOk }: any) {
   const { ref, avisar } = useApp();
-  const { v, set } = useForm<any>({ solucao: c.solucao || '', categoria_servico_id: c.categoria_servico_id || '' });
+  const { v, set } = useForm<any>({ solucao: sugerida || c.solucao || '', categoria_servico_id: c.categoria_servico_id || '' });
   const acao = useAcao();
   const salvar = async () => {
     if (await acao.executar(() => api('POST', `/api/chamados/${c.id}/encerrar`, { solucao: v.solucao, categoria_servico_id: v.categoria_servico_id || null }))) {

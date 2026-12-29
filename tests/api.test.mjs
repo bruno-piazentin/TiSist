@@ -1010,7 +1010,7 @@ await caso('anexos do chamado: documentos e imagens, tipo conferido pelo conteú
   const url = `/api/chamados/${ch.id}/anexos`;
   const p1 = await chamar(GR, 'POST', url, { nome: 'erro impressão.pdf', arquivo: pdf });
   assert.equal(p1.status, 200, JSON.stringify(p1.dados));
-  assert.equal((await chamar(GR, 'POST', url, { nome: 'tela.png', arquivo: png, miniatura: png, phash: '0f0f0f0f0f0f0f0f' })).status, 200);
+  assert.equal((await chamar(GR, 'POST', url, { nome: 'tela.png', arquivo: png, miniatura: png, phash: '0f'.repeat(32) })).status, 200);
   assert.equal((await chamar(GR, 'POST', url, { nome: 'log.txt', arquivo: b64('linha 1\nlinha 2') })).status, 200);
   assert.equal((await chamar(GR, 'POST', url, { nome: 'programa.exe', arquivo: b64('MZ' + 'x'.repeat(40)) })).status, 400, 'executável recusado');
   assert.equal((await chamar(GR, 'POST', url, { nome: 'falso.docx', arquivo: pdf })).status, 400, 'conteúdo não confere com a extensão');
@@ -1071,6 +1071,43 @@ await caso('chamado de serviço: editar (equipe de TI ou quem abriu) e excluir (
   assert.equal((await chamar(T, 'PUT', `/api/chamados/${ch.id}/servico`, { ...ed, solucao: 'x y z' })).status, 422, 'excluído não é editado');
   const equip = (await chamar(T, 'GET', '/api/chamados?situacao=todos&tipo=EQUIPAMENTO')).dados[0];
   if (equip) assert.equal((await chamar(G, 'POST', `/api/chamados/${equip.id}/excluir`, { motivo: 'Tentando excluir' })).status, 422, 'chamado de equipamento não é excluído');
+});
+
+await caso('sugestão de solução pela imagem: acha chamado encerrado com imagem parecida, respeita loja e exclusão', async () => {
+  const cat = ref.categoriasServico.find(c => c.nome === 'Configuração de impressora');
+  const L05 = (await chamar(G, 'GET', '/api/ref')).dados.lojas.find(l => l.codigo === 'L05');
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 9)]).toString('base64');
+  const aleatorio = () => { let h; do { h = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+                           while (bits(h) < 100 || bits(h) > 156); return h; };
+  const bits = h => [...h].reduce((n, c) => n + parseInt(c, 16).toString(2).replace(/0/g, '').length, 0);
+  const vira = (h, n) => { let v = BigInt('0x' + h); for (let i = 0; i < n; i++) v ^= 1n << BigInt((i * 7) % 256); return v.toString(16).padStart(64, '0'); };
+  const H1 = aleatorio(), H2 = aleatorio();
+  const servico = async (tok, loja, extra) => (await chamar(tok, 'POST', '/api/chamados', { id: randomUUID(), tipo: 'SERVICO', loja_id: loja, categoria_servico_id: cat.id, relato: 'Erro na impressora do caixa', ...extra })).dados;
+  const anexar = (tok, ch, h) => chamar(tok, 'POST', `/api/chamados/${ch.id}/anexos`, { nome: 'erro.png', arquivo: png, miniatura: png, phash: h });
+  const feito = await servico(T, L01.id, { executado: true, solucao: 'Driver reinstalado e porta USB trocada' });
+  assert.equal((await anexar(T, feito, H1)).status, 200);
+  // na abertura: imagem parecida (12 de 256 bits diferentes) traz a solução
+  const s1 = await chamar(GR, 'GET', '/api/sugestoes/imagem?h=' + vira(H1, 12));
+  assert.equal(s1.status, 200, JSON.stringify(s1.dados));
+  const achado = s1.dados.find(x => x.id === feito.id);
+  assert.ok(achado, 'acha o chamado com imagem parecida'); assert.equal(achado.solucao, 'Driver reinstalado e porta USB trocada');
+  assert.ok(achado.semelhanca >= 90 && achado.semelhanca < 100); assert.ok(achado.miniatura?.startsWith('data:image/png'));
+  assert.ok(!(await chamar(GR, 'GET', '/api/sugestoes/imagem?h=' + vira(H1, 80))).dados.some(x => x.id === feito.id), 'imagem diferente não traz');
+  assert.deepEqual((await chamar(GR, 'GET', '/api/sugestoes/imagem?h=' + '0'.repeat(64))).dados, [], 'imagem sem informação não compara');
+  assert.equal((await chamar(GR, 'GET', '/api/sugestoes/imagem?h=zz')).status, 400);
+  // no chamado aberto, com as imagens anexadas a ele (sem sugerir ele mesmo)
+  const aberto = await servico(GR, L01.id, {});
+  await anexar(GR, aberto, H1);
+  const s2 = (await chamar(T, 'GET', `/api/chamados/${aberto.id}/sugestoes-imagem`)).dados;
+  assert.ok(s2.some(x => x.id === feito.id)); assert.ok(!s2.some(x => x.id === aberto.id));
+  // outra loja: o gerente da L01 não recebe solução de chamado da L05
+  const l05 = await servico(G, L05.id, { executado: true, solucao: 'Solução da L05' });
+  await anexar(G, l05, H2);
+  assert.ok(!(await chamar(GR, 'GET', '/api/sugestoes/imagem?h=' + H2)).dados.some(x => x.id === l05.id), 'fora do acesso');
+  assert.ok((await chamar(G, 'GET', '/api/sugestoes/imagem?h=' + H2)).dados.some(x => x.id === l05.id));
+  // chamado excluído deixa de ser sugerido
+  await chamar(G, 'POST', `/api/chamados/${feito.id}/excluir`, { motivo: 'Teste de exclusão' });
+  assert.ok(!(await chamar(GR, 'GET', '/api/sugestoes/imagem?h=' + H1)).dados.some(x => x.id === feito.id));
 });
 
 console.log(`\n${ok} ok, ${falhas} falha(s)`);

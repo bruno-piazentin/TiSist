@@ -31,3 +31,4 @@
 29_tipo_servico.sql
 30_chamado_servico.sql
 31_anexo_chamado.sql
+32_impressao_imagem.sql

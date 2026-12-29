@@ -5,7 +5,7 @@ import { acaoOffline, api } from '../api';
 import { uuid } from '../offline';
 import { Campo, Carregando, Link, Modal, Opcoes, PRIORIDADE, STATUS, Pill, Tabela, useAcao, useApp, useCarregar, useForm } from '../ui';
 import { AbrirChamado } from './Equipamentos';
-import { SeletorAnexos, enviarAnexos } from './AnexosChamado';
+import { SeletorAnexos, SugestoesImagem, enviarAnexos, useSugestoesImagem, type Sugestao } from './AnexosChamado';
 
 /** "agora" no formato do campo datetime-local (hora local). */
 function agoraLocal() {
@@ -82,6 +82,13 @@ function ChamadoServico({ onFechar, onOk }: { onFechar: () => void; onOk: () => 
   const [feito, setFeito] = useState<any>(null);
   const [anexos, setAnexos] = useState<File[]>([]);
   const [enviandoAnexo, setEnviandoAnexo] = useState('');
+  const sug = useSugestoesImagem(anexos);
+  // Usar a solução de um chamado anterior com a mesma imagem: preenche o que foi feito (e a categoria, se vazia)
+  const usarSolucao = (x: Sugestao) => {
+    setV({ ...v, executado: tecnico ? true : v.executado, solucao: x.solucao,
+           categoria_servico_id: v.categoria_servico_id || x.categoria_servico_id || '' });
+    avisar(tecnico ? `Solução do chamado nº ${x.numero} copiada para "O que foi feito": confira antes de registrar` : `Solução do chamado nº ${x.numero}: ${x.solucao}`, 'info');
+  };
   const falta = !v.loja_id ? 'Escolha a loja' : !v.categoria_servico_id ? 'Escolha a categoria do serviço'
     : v.relato.trim().length < 5 ? 'Descreva o que foi pedido' : v.executado && v.solucao.trim().length < 3 ? 'Descreva o que foi feito' : '';
 
@@ -146,6 +153,7 @@ function ChamadoServico({ onFechar, onOk }: { onFechar: () => void; onOk: () => 
           <SeletorAnexos arquivos={anexos} onMudar={setAnexos} desabilitado={acao.enviando || !!enviandoAnexo} />
         </Campo>
       </div>
+      <SugestoesImagem sugestoes={sug.sugestoes} procurando={sug.procurando} onUsar={tecnico ? usarSolucao : undefined} />
       {(ref.categoriasServico ?? []).length === 0 && <div className="aviso atencao" style={{ marginTop: 12 }}>Nenhuma categoria de serviço cadastrada: cadastre em Cadastros base → Categorias de serviço.</div>}
     </Modal>
   );

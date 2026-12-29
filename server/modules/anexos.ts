@@ -2,7 +2,7 @@
 // O aparelho reduz a foto antes de enviar (até 1600 px, JPEG) e manda também uma miniatura para a lista.
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { tx } from '../db';
+import { tx, type Db } from '../db';
 import { exigir, pode } from '../auth';
 import { HttpError, validar, type Router } from '../http';
 import { registrarEvento } from '../evento';
@@ -77,8 +77,45 @@ const novoAnexo = z.object({
   miniatura: opcional(base64),
   largura: opcional(z.coerce.number().int().min(1).max(20000)),
   altura: opcional(z.coerce.number().int().min(1).max(20000)),
-  phash: opcional(z.string().regex(/^[0-9a-f]{16}$/, 'Impressão digital da imagem inválida')),
+  phash: opcional(z.string().regex(/^[0-9a-f]{64}$/, 'Impressão digital da imagem inválida')),
 });
+
+/** Até quantos bits (de 256) de diferença duas imagens contam como "a mesma" para sugerir solução (~15%). */
+export const LIMIAR_IMAGEM = 40;
+/** Imagem quase toda de uma cor (tela em branco, foto escura) dá impressão digital sem informação: não compara. */
+export function informativo(hex: string) {
+  const bits = [...hex].reduce((n, c) => n + parseInt(c, 16).toString(2).replace(/0/g, '').length, 0);
+  return bits >= 16 && bits <= 240;
+}
+
+/**
+ * Chamados encerrados com imagem igual ou muito parecida (impressão digital a até LIMIAR_IMAGEM bits de diferença)
+ * e a solução registrada. Só chamados que o usuário enxerga (regra de acesso por loja). Até 5, os mais parecidos.
+ */
+async function sugestoesPorImagem(db: Db, hashes: string[], excluir: string | null) {
+  const uteis = [...new Set(hashes.map(h => h.toLowerCase()))].filter(h => /^[0-9a-f]{64}$/.test(h) && informativo(h));
+  if (!uteis.length) return [];
+  const lista = await db.query(
+    `WITH h AS (SELECT ('x' || x)::bit(256) AS b FROM unnest($1::text[]) x),
+     achados AS (
+       SELECT DISTINCT ON (c.id) c.id, c.numero, c.tipo, cs.nome AS categoria_servico, c.categoria_servico_id, c.relato,
+              coalesce(c.solucao, c.causa_raiz) AS solucao, c.encerrado_em, l.codigo AS loja_codigo, l.nome_fantasia AS loja,
+              e.descricao AS equipamento, ac.miniatura, d.dist
+         FROM anexo a JOIN chamado c ON c.id = a.entidade_id JOIN loja l ON l.id = c.loja_id
+         JOIN anexo_conteudo ac ON ac.anexo_id = a.id
+         LEFT JOIN categoria_servico cs ON cs.id = c.categoria_servico_id LEFT JOIN equipamento e ON e.id = c.equipamento_id
+         CROSS JOIN LATERAL (SELECT min(bit_count(a.phash # h.b))::int AS dist FROM h) d
+        WHERE a.entidade = 'chamado' AND a.excluido_em IS NULL AND a.phash IS NOT NULL AND bit_count(a.phash) BETWEEN 16 AND 240
+          AND c.situacao = 'ENCERRADO' AND c.excluido_em IS NULL AND coalesce(c.solucao, c.causa_raiz) IS NOT NULL
+          AND c.id IS DISTINCT FROM $3::uuid AND d.dist <= $2
+        ORDER BY c.id, d.dist)
+     SELECT * FROM achados ORDER BY dist, encerrado_em DESC LIMIT 5`, [uteis, LIMIAR_IMAGEM, excluir]);
+  return lista.map((s: any) => {
+    const { miniatura, dist, ...resto } = s;
+    return { ...resto, semelhanca: Math.round(100 * (256 - dist) / 256),
+             miniatura: miniatura ? `data:${tipoImagem(miniatura) || 'image/jpeg'};base64,${miniatura.toString('base64')}` : null };
+  });
+}
 
 /** Cabeçalho Content-Disposition com o nome original (também com acentos). */
 function disposicao(tipo: 'inline' | 'attachment', nome: string | null) {
@@ -167,7 +204,7 @@ export function rotasAnexos(r: Router) {
       const sha = createHash('sha256').update(b).digest('hex');
       const a = await db.one(
         `INSERT INTO anexo (entidade, entidade_id, tipo, sha256, usuario_id, nome_arquivo, mime, tamanho, largura, altura, phash)
-         VALUES ('chamado', $1, $2, $3, $4, $5, $6, $7, $8, $9, ('x' || $10)::bit(64)) RETURNING id, registrado_em`,
+         VALUES ('chamado', $1, $2, $3, $4, $5, $6, $7, $8, $9, ('x' || $10)::bit(256)) RETURNING id, registrado_em`,
         [ch.id, mime.startsWith('image/') ? 'FOTO' : 'DOCUMENTO', sha, u.id, d.nome, mime, b.length,
          mime.startsWith('image/') ? d.largura : null, mime.startsWith('image/') ? d.altura : null, mime.startsWith('image/') ? d.phash : null]);
       await db.query('INSERT INTO anexo_conteudo (anexo_id, dados, miniatura) VALUES ($1, $2, $3)', [a.id, b, mini?.b ?? null]);
@@ -176,6 +213,28 @@ export function rotasAnexos(r: Router) {
       return { id: a.id, registrado_em: a.registrado_em };
     });
   }, 15 * 1024 * 1024);   // base64 aumenta ~33%: 10 MB de arquivo + miniatura
+
+  // Sugestão de solução pela imagem, na abertura: o aparelho manda só as impressões digitais das imagens escolhidas.
+  r.get('/api/sugestoes/imagem', async ({ usuario, query }) => {
+    const u = exigir(usuario, 'chamado.abrir');
+    const hashes = [...new Set((query.get('h') || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean))];
+    if (hashes.length > 10 || hashes.some(h => !/^[0-9a-f]{64}$/.test(h))) throw new HttpError(400, 'Impressão digital da imagem inválida');
+    return tx(u.id, db => sugestoesPorImagem(db, hashes, null));
+  });
+
+  // No chamado já aberto: usa as imagens anexadas a ele (para o técnico que vai atender).
+  r.get('/api/chamados/:id/sugestoes-imagem', async ({ usuario, params }) => {
+    const u = exigir(usuario);
+    return tx(u.id, async db => {
+      const c = await db.one('SELECT id FROM chamado WHERE id = $1', [validar(z.string().uuid(), params.id)]);
+      if (!c) throw new HttpError(404, 'Chamado não encontrado');
+      const hs = await db.query(`SELECT DISTINCT phash::text AS b FROM anexo
+                                  WHERE entidade = 'chamado' AND entidade_id = $1 AND excluido_em IS NULL AND phash IS NOT NULL LIMIT 10`, [c.id]);
+      // bit(256) chega como texto de 0 e 1: converte para hexadecimal
+      const hex = hs.map((x: any) => (x.b.match(/.{4}/g) as string[]).map(n => parseInt(n, 2).toString(16)).join(''));
+      return sugestoesPorImagem(db, hex, c.id);
+    });
+  });
 
   // Arquivo do anexo (binário). O front busca com o token e mostra via URL de objeto.
   r.get('/api/anexos/:id/arquivo', async ({ usuario, params, res }) => {

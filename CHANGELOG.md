@@ -8,6 +8,22 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.23.0 (29/12/2026)
+
+- **Solução sugerida pela imagem.** Ao anexar uma imagem (print, foto) na abertura do chamado de serviço, o SisTI
+  procura chamados encerrados com a mesma imagem, ou muito parecida, e mostra a solução usada:
+  *"Esta imagem já apareceu em outro chamado"*, com o número, a loja, a data, o quanto a imagem é parecida e o que
+  foi feito.
+  - **Usar esta solução** (equipe de TI) preenche "O que foi feito" e a categoria, para conferir e registrar;
+  - no **chamado de serviço aberto**, a mesma sugestão aparece para quem vai atender, a partir das imagens
+    anexadas; **Usar esta solução** abre o encerramento já preenchido;
+  - reconhece o mesmo print mesmo reduzido ou salvo em outro formato (PNG/JPEG); não reconhece o mesmo problema
+    em fotos diferentes (outro ângulo, outra tela);
+  - mostra até 5 chamados, os mais parecidos primeiro, só de lojas que o usuário enxerga; chamados excluídos não
+    entram. A busca não envia a imagem, só a impressão digital dela.
+- A impressão digital da imagem passou a ter 256 bits (a de 64 bits da 1.22.0 não distinguia bem prints de tela).
+- Banco de dados: script `db/32_impressao_imagem.sql` (roda no `sisti atualizar`).
+
 ## 1.22.0 (29/12/2026)
 
 - **Anexos no chamado de serviço**: na abertura, **Anexar arquivos** (e **Tirar foto** no celular) para registrar o
@@ -26,7 +42,7 @@ Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](
 - **Excluir chamado de serviço** (gestor de TI, coordenador e administrador), com motivo. O chamado não é apagado:
   fica Cancelado, sai da lista e das contagens e pode ser consultado no filtro **Excluídos**, com quem excluiu,
   quando e por quê. Chamado com custo lançado precisa do estorno antes; o de equipamento continua sendo cancelado.
-- Cada imagem anexada guarda uma **impressão digital visual** (64 bits), base para, numa próxima versão, reconhecer
+- Cada imagem anexada guarda uma **impressão digital visual**, base para, numa próxima versão, reconhecer
   a mesma imagem (ex.: a mesma tela de erro) em chamados anteriores e sugerir a solução.
 - Banco de dados: script `db/31_anexo_chamado.sql` (anexos e exclusão; roda no `sisti atualizar`).
 

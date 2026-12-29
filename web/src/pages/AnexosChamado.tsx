@@ -1,7 +1,7 @@
 // Anexos do chamado: documentos (PDF, Word, Excel, texto) e imagens para registro do problema.
 // Imagens são reduzidas no aparelho (como as fotos do PDV) e levam uma "impressão digital" visual (dHash),
 // base para reconhecer depois a mesma imagem (ex.: a mesma tela de erro) em outros chamados.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, baixarBlob } from '../api';
 import { Ic } from '../icones';
 import { Carregando, dataHora, useAcao, useApp, useCarregar } from '../ui';
@@ -15,21 +15,23 @@ const ehImagem = (f: File) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|
 
 export const tamanho = (b: number) => b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
 
-/** dHash de 64 bits: a imagem em 9×8 tons de cinza; cada bit diz se o ponto é mais claro que o vizinho. */
+/**
+ * Impressão digital visual de 256 bits: a imagem reduzida a 16×16 tons de cinza; cada bit diz se o bloco é mais
+ * claro que a mediana. Resiste a redução, troca de formato (PNG/JPEG) e compressão; telas diferentes ficam longe.
+ */
 export async function impressaoDigital(arquivo: File): Promise<string | null> {
   try {
     const img = await createImageBitmap(arquivo, { imageOrientation: 'from-image' } as ImageBitmapOptions);
-    const c = document.createElement('canvas'); c.width = 9; c.height = 8;
+    const c = document.createElement('canvas'); c.width = 16; c.height = 16;
     const ctx = c.getContext('2d', { willReadFrequently: true })!;
-    ctx.drawImage(img, 0, 0, 9, 8);
-    const px = ctx.getImageData(0, 0, 9, 8).data;
-    const cinza = (x: number, y: number) => { const i = (y * 9 + x) * 4; return px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114; };
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, 16, 16);
+    const px = ctx.getImageData(0, 0, 16, 16).data;
+    const g: number[] = [];
+    for (let i = 0; i < 256; i++) g.push(px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114);
+    const mediana = [...g].sort((x, y) => x - y)[128];
     let hex = '';
-    for (let y = 0; y < 8; y++) {
-      let byte = 0;
-      for (let x = 0; x < 8; x++) byte = (byte << 1) | (cinza(x, y) > cinza(x + 1, y) ? 1 : 0);
-      hex += byte.toString(16).padStart(2, '0');
-    }
+    for (let i = 0; i < 256; i += 4) hex += ((g[i] > mediana ? 8 : 0) | (g[i + 1] > mediana ? 4 : 0) | (g[i + 2] > mediana ? 2 : 0) | (g[i + 3] > mediana ? 1 : 0)).toString(16);
     return hex;
   } catch { return null; }
 }
@@ -118,7 +120,7 @@ export function SeletorAnexos({ arquivos, onMudar, desabilitado }: { arquivos: F
 const extensao = (nome: string) => (nome.match(/\.([a-z0-9]{1,4})$/i)?.[1] || 'arq').toUpperCase();
 
 /** Card de anexos no detalhe do chamado: lista, abre/baixa, anexa mais e exclui. */
-export function AnexosChamado({ chamadoId, podeAnexar }: { chamadoId: string; podeAnexar: boolean }) {
+export function AnexosChamado({ chamadoId, podeAnexar, onMudou }: { chamadoId: string; podeAnexar: boolean; onMudou?: () => void }) {
   const { avisar } = useApp();
   const r = useCarregar(() => api<any[]>('GET', `/api/chamados/${chamadoId}/anexos`), [chamadoId]);
   const [novos, setNovos] = useState<File[]>([]);
@@ -130,7 +132,7 @@ export function AnexosChamado({ chamadoId, podeAnexar }: { chamadoId: string; po
     const res = await enviarAnexos(chamadoId, novos, (n, t) => setEnviando(`Enviando ${Math.min(n + 1, t)} de ${t}…`));
     setEnviando('');
     if (res.falhas.length) avisar(res.falhas.join(' · '), 'erro'); else avisar(res.enviados === 1 ? 'Arquivo anexado' : `${res.enviados} arquivos anexados`);
-    setNovos([]); r.recarregar();
+    setNovos([]); r.recarregar(); onMudou?.();
   };
   const abrir = async (a: any) => {
     try {
@@ -142,7 +144,7 @@ export function AnexosChamado({ chamadoId, podeAnexar }: { chamadoId: string; po
   };
   const excluir = async (a: any) => {
     if (!confirm(`Excluir o anexo "${a.nome}"? Ele deixa de aparecer no chamado (quem enviou e quem excluiu fica no histórico).`)) return;
-    if (await acao.executar(() => api('POST', `/api/anexos/${a.id}/excluir`))) { avisar('Anexo excluído'); r.recarregar(); }
+    if (await acao.executar(() => api('POST', `/api/anexos/${a.id}/excluir`))) { avisar('Anexo excluído'); r.recarregar(); onMudou?.(); }
   };
 
   return (
@@ -171,5 +173,66 @@ export function AnexosChamado({ chamadoId, podeAnexar }: { chamadoId: string; po
         </>
       )}
     </div>
+  );
+}
+
+// ----- Sugestão de solução pela imagem -----
+const cacheImpressao = new WeakMap<File, Promise<string | null>>();
+const impressaoDe = (f: File) => {
+  let p = cacheImpressao.get(f);
+  if (!p) { p = impressaoDigital(f); cacheImpressao.set(f, p); }
+  return p;
+};
+
+export interface Sugestao {
+  id: string; numero: number; tipo: string; categoria_servico: string | null; categoria_servico_id: string | null;
+  relato: string; solucao: string; encerrado_em: string; loja_codigo: string; loja: string; equipamento: string | null;
+  miniatura: string | null; semelhanca: number;
+}
+
+/** Procura chamados encerrados com imagem igual ou parecida às escolhidas (a busca não envia a imagem, só a impressão digital). */
+export function useSugestoesImagem(arquivos: File[]) {
+  const [sugestoes, setSugestoes] = useState<Sugestao[]>([]);
+  const [procurando, setProcurando] = useState(false);
+  const imagens = arquivos.filter(ehImagem);
+  const chave = imagens.map(f => f.name + f.size + f.lastModified).join('|');
+  useEffect(() => {
+    let vivo = true;
+    if (!imagens.length) { setSugestoes([]); return; }
+    setProcurando(true);
+    (async () => {
+      const hs = (await Promise.all(imagens.slice(0, 10).map(impressaoDe))).filter(Boolean) as string[];
+      const r = hs.length ? await api<Sugestao[]>('GET', '/api/sugestoes/imagem?h=' + hs.join(',')).catch(() => []) : [];
+      if (vivo) { setSugestoes(r); setProcurando(false); }
+    })();
+    return () => { vivo = false; };
+  }, [chave]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { sugestoes, procurando };
+}
+
+/** Painel "esta imagem já apareceu": mostra a solução dos chamados anteriores e permite usá-la. */
+export function SugestoesImagem({ sugestoes, procurando, onUsar }: { sugestoes: Sugestao[]; procurando: boolean; onUsar?: (s: Sugestao) => void }) {
+  if (procurando && !sugestoes.length) return <div className="muted small" role="status" style={{ marginTop: 8 }}>Procurando chamados anteriores com a mesma imagem…</div>;
+  if (!sugestoes.length) return null;
+  return (
+    <section className="sugestoes-imagem" aria-label="Soluções de chamados anteriores com a mesma imagem">
+      <div className="sugestoes-tit"><Ic.alerta tamanho={16} /> Esta imagem já apareceu em {sugestoes.length === 1 ? 'outro chamado' : `${sugestoes.length} chamados`}. Veja a solução usada:</div>
+      <ul>
+        {sugestoes.map(s => (
+          <li key={s.id}>
+            {s.miniatura ? <img src={s.miniatura} alt="" /> : <span className="anexo-doc" aria-hidden="true">IMG</span>}
+            <div className="sugestao-corpo">
+              <div className="small"><strong>Chamado nº {s.numero}</strong> · {s.loja_codigo} · {dataHora(s.encerrado_em)} · <span className="sugestao-pct">{s.semelhanca}% parecida</span></div>
+              <div className="muted small">{s.categoria_servico || s.equipamento} — {s.relato.length > 110 ? s.relato.slice(0, 110) + '…' : s.relato}</div>
+              <div className="sugestao-solucao"><span className="muted small">Solução:</span> {s.solucao}</div>
+              <div className="sugestao-acoes">
+                {onUsar && <button type="button" className="btn pequeno primario" onClick={() => onUsar(s)}>Usar esta solução</button>}
+                <a className="btn pequeno" href={'/chamados/' + s.id} target="_blank" rel="noopener">Ver chamado</a>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
