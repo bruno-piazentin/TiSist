@@ -94,12 +94,17 @@ ${doDia.length ? tabela(doDia, false) : '<div class="vazio">Nenhuma tarefa agend
 }
 
 export function imprimirAgendaDia(op: OpcoesImpressao) {
+  imprimirDocumento(htmlAgendaDia(op));
+}
+
+/** Imprime (ou salva em PDF) um documento HTML completo, num iframe oculto, sem sair da tela atual. */
+export function imprimirDocumento(html: string) {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
   document.body.appendChild(frame);
   const doc = frame.contentDocument!;
-  doc.open(); doc.write(htmlAgendaDia(op)); doc.close();
+  doc.open(); doc.write(html); doc.close();
   const janela = frame.contentWindow!;
   const remover = () => setTimeout(() => frame.remove(), 500);
   janela.addEventListener('afterprint', remover);

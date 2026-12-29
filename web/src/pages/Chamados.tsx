@@ -10,6 +10,8 @@ import { LancarCusto } from './Custos';
 import { NovoChamado } from './NovoChamado';
 import { CampoTempo, minutosDoCampo } from '../CampoTempo';
 import { mostrarHoras, mostrarMinutos } from '../tempo';
+import { imprimirChamado } from '../imprimirChamado';
+import { Ic } from '../icones';
 import { AnexosChamado, SugestoesImagem, type Sugestao } from './AnexosChamado';
 
 /** Onde o chamado é atendido (escolhido na abertura). */
@@ -77,7 +79,7 @@ export function Chamados() {
 }
 
 export function ChamadoDetalhe({ id }: { id: string }) {
-  const { pode } = useApp();
+  const { pode, usuario, avisar } = useApp();
   const r = useCarregar(() => api('GET', '/api/chamados/' + id), [id]);
   const [modal, setModal] = useState<'' | 'diag' | 'orc' | 'encerrar' | 'cancelar' | 'custo' | 'transferir'>('');
   const [decidir, setDecidir] = useState<string | null>(null);
@@ -99,6 +101,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
             </div>
             <div className="acoes">
               <Pill mapa={SITUACAO_CHAMADO} valor={c.situacao} /> <Pill mapa={PRIORIDADE} valor={c.prioridade} />
+          <button className="btn" onClick={() => imprimirChamado(c, usuario.nome).catch(e => avisar(e.message, 'erro'))} title="Imprimir ou salvar em PDF a ficha deste chamado"><Ic.impressora tamanho={16} />Imprimir</button>
               {aberto && pode('chamado.tratar') && <button className="btn" onClick={() => setModal('transferir')}>{c.tecnico_id ? 'Transferir' : 'Atribuir atendente'}</button>}
               {aberto && pode('chamado.tratar') && <button className="btn" onClick={() => setModal('diag')}>Diagnóstico</button>}
               {aberto && pode('orcamento.registrar') && !aprovado && <button className="btn primario" onClick={() => setModal('orc')}>Registrar orçamento</button>}
@@ -167,7 +170,7 @@ export function ChamadoDetalhe({ id }: { id: string }) {
 
 /** Detalhe do chamado de serviço: o que foi pedido, o que foi feito, quem e quando. Não tem orçamento nem movimentação. */
 function ServicoDetalhe({ c, recarregar }: { c: any; recarregar: () => void }) {
-  const { pode, usuario } = useApp();
+  const { pode, usuario, avisar } = useApp();
   const [modal, setModal] = useState<'' | 'encerrar' | 'cancelar' | 'custo' | 'editar' | 'excluir' | 'transferir'>('');
   const aberto = !['ENCERRADO', 'CANCELADO'].includes(c.situacao);
   const excluido = !!c.excluido_em;
@@ -190,6 +193,7 @@ function ServicoDetalhe({ c, recarregar }: { c: any; recarregar: () => void }) {
         </div>
         <div className="acoes">
           <Pill mapa={SITUACAO_CHAMADO} valor={c.situacao} /> <Pill mapa={PRIORIDADE} valor={c.prioridade} />
+          <button className="btn" onClick={() => imprimirChamado(c, usuario.nome).catch(e => avisar(e.message, 'erro'))} title="Imprimir ou salvar em PDF a ficha deste chamado"><Ic.impressora tamanho={16} />Imprimir</button>
           {podeEditar && <button className="btn" onClick={() => setModal('editar')}>Editar</button>}
           {aberto && !excluido && pode('chamado.tratar') && <button className="btn" onClick={() => setModal('transferir')}>{c.tecnico_id ? 'Transferir' : 'Atribuir atendente'}</button>}
           {aberto && pode('chamado.tratar') && <button className="btn sucesso" onClick={() => setModal('encerrar')}>Encerrar</button>}

@@ -8,6 +8,16 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.25.0 (29/12/2026)
+
+- **Imprimir chamado.** O botão **Imprimir** no chamado aberto, de equipamento ou de serviço, gera a ficha do chamado
+  para imprimir ou salvar em PDF, sem sair da tela: identificação (loja, equipamento ou categoria, solicitante,
+  atendente), datas, relato e diagnóstico ou o que foi feito, tempo de conclusão e tempo gasto, orçamentos,
+  movimentações, custos, transferências de atendente e lista de anexos. No fim, linhas para a assinatura do
+  atendente e do responsável pela loja. Num serviço ainda aberto, "O que foi feito" sai com linhas em branco
+  para preencher à mão.
+- Sem mudança no banco de dados.
+
 ## 1.24.0 (29/12/2026)
 
 - **Tempo de conclusão dos serviços.** Nova aba **Serviços** na Visão geral: quantos serviços foram encerrados,
