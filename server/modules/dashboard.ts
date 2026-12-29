@@ -60,7 +60,7 @@ export function rotasDashboard(r: Router) {
                coalesce(sum(c.valor) FILTER (WHERE c.competencia >= ${iniAnt} AND c.competencia < ${ini}), 0) AS custo_anterior,
                round(coalesce(sum(c.valor) FILTER (WHERE c.competencia >= ${ini}), 0) / nullif(l.area_m2, 0), 2) AS custo_m2,
                round(coalesce(sum(c.valor) FILTER (WHERE c.competencia >= ${ini}), 0) / nullif(l.qtd_checkouts, 0), 2) AS custo_checkout,
-               (SELECT count(*) FROM chamado ch WHERE ch.loja_id = l.id AND ch.aberto_em >= ${ini}) AS chamados,
+               (SELECT count(*) FROM chamado ch WHERE ch.loja_id = l.id AND ch.aberto_em >= ${ini} AND ch.excluido_em IS NULL) AS chamados,
                (SELECT count(*) FROM equipamento e WHERE e.loja_id = l.id AND e.status NOT IN ('BAIXADO','DESCARTADO','EM_ESTOQUE','CANCELADO')) AS equipamentos
           FROM loja l LEFT JOIN vw_custo_manutencao c ON c.loja_id = l.id
          WHERE l.tipo <> 'CD' AND ${fLoja('l.id')} AND EXISTS (SELECT 1 FROM equipamento e WHERE e.loja_id = l.id)

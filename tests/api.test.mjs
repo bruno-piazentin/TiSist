@@ -1000,5 +1000,78 @@ await caso('chamado de serviço: aberto sem equipamento, já executado, encerrad
   assert.equal((await chamar(T, 'GET', '/api/chamados/' + feito.dados.id)).dados.situacao, 'CANCELADO');
 });
 
+await caso('anexos do chamado: documentos e imagens, tipo conferido pelo conteúdo, acesso por loja', async () => {
+  const cat = ref.categoriasServico.find(c => c.nome === 'Configuração de impressora');
+  const L05 = (await chamar(G, 'GET', '/api/ref')).dados.lojas.find(l => l.codigo === 'L05');
+  const ch = (await chamar(GR, 'POST', '/api/chamados', { id: randomUUID(), tipo: 'SERVICO', loja_id: L01.id, categoria_servico_id: cat.id, relato: 'Impressora não imprime' })).dados;
+  const b64 = (buf) => Buffer.from(buf).toString('base64');
+  const pdf = b64('%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF');
+  const png = b64(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 7)]));
+  const url = `/api/chamados/${ch.id}/anexos`;
+  const p1 = await chamar(GR, 'POST', url, { nome: 'erro impressão.pdf', arquivo: pdf });
+  assert.equal(p1.status, 200, JSON.stringify(p1.dados));
+  assert.equal((await chamar(GR, 'POST', url, { nome: 'tela.png', arquivo: png, miniatura: png, phash: '0f0f0f0f0f0f0f0f' })).status, 200);
+  assert.equal((await chamar(GR, 'POST', url, { nome: 'log.txt', arquivo: b64('linha 1\nlinha 2') })).status, 200);
+  assert.equal((await chamar(GR, 'POST', url, { nome: 'programa.exe', arquivo: b64('MZ' + 'x'.repeat(40)) })).status, 400, 'executável recusado');
+  assert.equal((await chamar(GR, 'POST', url, { nome: 'falso.docx', arquivo: pdf })).status, 400, 'conteúdo não confere com a extensão');
+  assert.equal((await chamar(GR, 'POST', url, { nome: 'x.png', arquivo: png, phash: 'zz' })).status, 400, 'impressão digital inválida');
+  const lista = (await chamar(GR, 'GET', url)).dados;
+  assert.equal(lista.length, 3);
+  const doc = lista.find(a => a.nome === 'erro impressão.pdf');
+  assert.equal(doc.mime, 'application/pdf'); assert.equal(doc.miniatura, null);
+  assert.ok(lista.find(a => a.nome === 'tela.png').miniatura?.startsWith('data:image/png'));
+  const baixa = await fetch(API + '/api/anexos/' + doc.id + '/arquivo', { headers: { authorization: 'Bearer ' + GR } });
+  assert.equal(baixa.headers.get('content-type'), 'application/pdf');
+  assert.ok(baixa.headers.get('content-disposition').startsWith('inline;'));
+  assert.equal(baixa.headers.get('x-content-type-options'), 'nosniff');
+  const txt = lista.find(a => a.nome === 'log.txt');
+  assert.ok((await fetch(API + '/api/anexos/' + txt.id + '/arquivo', { headers: { authorization: 'Bearer ' + GR } })).headers.get('content-disposition').startsWith('attachment;'));
+  // outra loja: o gerente da L01 não vê os anexos de um chamado da L05
+  const ch5 = (await chamar(G, 'POST', '/api/chamados', { id: randomUUID(), tipo: 'SERVICO', loja_id: L05.id, categoria_servico_id: cat.id, relato: 'Configurar impressora L05' })).dados;
+  const a5 = (await chamar(G, 'POST', `/api/chamados/${ch5.id}/anexos`, { nome: 'l05.pdf', arquivo: pdf })).dados;
+  assert.equal((await chamar(GR, 'GET', `/api/chamados/${ch5.id}/anexos`)).status, 404);
+  assert.equal((await chamar(GR, 'GET', '/api/anexos/' + a5.id + '/arquivo')).status, 404);
+  assert.equal((await chamar(GR, 'POST', `/api/chamados/${ch5.id}/anexos`, { nome: 'y.pdf', arquivo: pdf })).status, 404);
+  // excluir: só quem enviou (ou coordenador/gestor)
+  assert.equal((await chamar(T, 'POST', '/api/anexos/' + doc.id + '/excluir')).status, 403);
+  assert.equal((await chamar(GR, 'POST', '/api/anexos/' + doc.id + '/excluir')).status, 200);
+  assert.equal((await chamar(GR, 'GET', url)).dados.length, 2);
+});
+
+await caso('chamado de serviço: editar (equipe de TI ou quem abriu) e excluir (gestor/coordenador)', async () => {
+  const cats = ref.categoriasServico;
+  const c1 = cats.find(c => c.nome === 'Ajuste de relatório'), c2 = cats.find(c => c.nome === 'Importação de vendas');
+  const ch = (await chamar(GR, 'POST', '/api/chamados', { id: randomUUID(), tipo: 'SERVICO', loja_id: L01.id, categoria_servico_id: c1.id, relato: 'Ajustar relatório de vendas' })).dados;
+  const ed = { loja_id: L01.id, categoria_servico_id: c2.id, prioridade: 'ALTA', relato: 'Importar as vendas de ontem' };
+  const r1 = await chamar(GR, 'PUT', `/api/chamados/${ch.id}/servico`, ed);
+  assert.equal(r1.status, 200, JSON.stringify(r1.dados)); assert.equal(r1.dados.alterado, true);
+  let det = (await chamar(T, 'GET', '/api/chamados/' + ch.id)).dados;
+  assert.equal(det.categoria_servico, c2.nome); assert.equal(det.prioridade, 'ALTA'); assert.equal(det.relato, ed.relato);
+  assert.equal((await chamar(GR, 'PUT', `/api/chamados/${ch.id}/servico`, ed)).dados.alterado, false, 'sem mudança');
+  assert.equal((await chamar(GR, 'PUT', `/api/chamados/${ch.id}/servico`, { ...ed, aberto_em: new Date(Date.now() - 86400_000).toISOString() })).status, 422, 'data só no serviço já executado');
+  await chamar(T, 'POST', `/api/chamados/${ch.id}/encerrar`, { solucao: 'Vendas importadas' });
+  assert.equal((await chamar(GR, 'PUT', `/api/chamados/${ch.id}/servico`, { ...ed, solucao: 'x' })).status, 403, 'gerente não edita depois de encerrado');
+  assert.equal((await chamar(T, 'PUT', `/api/chamados/${ch.id}/servico`, ed)).status, 400, 'encerrado exige o que foi feito');
+  assert.equal((await chamar(T, 'PUT', `/api/chamados/${ch.id}/servico`, { ...ed, solucao: 'Vendas de 28/12 importadas no retaguarda' })).status, 200);
+  // serviço já executado: a data muda junto (abertura = encerramento)
+  const feito = (await chamar(T, 'POST', '/api/chamados', { id: randomUUID(), tipo: 'SERVICO', loja_id: L01.id, categoria_servico_id: c1.id, relato: 'Relatório ajustado', executado: true, solucao: 'Feito' })).dados;
+  const ontem = new Date(Date.now() - 86400_000); ontem.setMilliseconds(0);
+  assert.equal((await chamar(T, 'PUT', `/api/chamados/${feito.id}/servico`, { ...ed, solucao: 'Feito', aberto_em: ontem.toISOString() })).status, 200);
+  det = (await chamar(T, 'GET', '/api/chamados/' + feito.id)).dados;
+  assert.equal(new Date(det.aberto_em).getTime(), ontem.getTime()); assert.equal(new Date(det.encerrado_em).getTime(), ontem.getTime());
+  // excluir
+  assert.equal((await chamar(T, 'POST', `/api/chamados/${ch.id}/excluir`, { motivo: 'Lançado em duplicidade' })).status, 403, 'técnico não exclui');
+  assert.equal((await chamar(G, 'POST', `/api/chamados/${ch.id}/excluir`, { motivo: 'x' })).status, 400, 'motivo curto');
+  assert.equal((await chamar(G, 'POST', `/api/chamados/${ch.id}/excluir`, { motivo: 'Lançado em duplicidade' })).status, 200);
+  assert.equal((await chamar(G, 'POST', `/api/chamados/${ch.id}/excluir`, { motivo: 'Lançado em duplicidade' })).status, 422, 'já excluído');
+  det = (await chamar(T, 'GET', '/api/chamados/' + ch.id)).dados;
+  assert.ok(det.excluido_em); assert.equal(det.situacao, 'CANCELADO'); assert.equal(det.motivo_exclusao, 'Lançado em duplicidade');
+  assert.ok(!(await chamar(T, 'GET', '/api/chamados?situacao=todos&tipo=SERVICO')).dados.some(c => c.id === ch.id), 'some da lista');
+  assert.ok((await chamar(T, 'GET', '/api/chamados?situacao=EXCLUIDO')).dados.some(c => c.id === ch.id), 'aparece em Excluídos');
+  assert.equal((await chamar(T, 'PUT', `/api/chamados/${ch.id}/servico`, { ...ed, solucao: 'x y z' })).status, 422, 'excluído não é editado');
+  const equip = (await chamar(T, 'GET', '/api/chamados?situacao=todos&tipo=EQUIPAMENTO')).dados[0];
+  if (equip) assert.equal((await chamar(G, 'POST', `/api/chamados/${equip.id}/excluir`, { motivo: 'Tentando excluir' })).status, 422, 'chamado de equipamento não é excluído');
+});
+
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

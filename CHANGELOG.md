@@ -8,6 +8,28 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.22.0 (29/12/2026)
+
+- **Anexos no chamado de serviço**: na abertura, **Anexar arquivos** (e **Tirar foto** no celular) para registrar o
+  problema com prints, fotos e documentos. Aceita imagens (JPEG, PNG, WebP), PDF, Word, Excel, PowerPoint,
+  LibreOffice e texto (TXT, CSV, LOG), até 10 MB cada e 20 por chamado.
+  - os arquivos são enviados logo depois que o chamado é criado; se algum falhar, a tela avisa qual;
+  - no detalhe do chamado, o card **Anexos** mostra as imagens em miniatura e os documentos; clique para abrir
+    (imagem e PDF) ou baixar (demais). Dá para anexar mais arquivos e excluir (quem enviou, coordenador ou gestor);
+  - as imagens são reduzidas no aparelho (até 1600 px), como as fotos do PDV;
+  - o tipo do arquivo é conferido pelo conteúdo, não só pelo nome (executáveis e arquivos disfarçados são recusados);
+  - o anexo só é visto por quem enxerga o chamado (mesma regra de acesso por loja);
+  - os arquivos ficam no banco e entram no backup diário.
+- **Editar chamado de serviço**: loja, categoria, prioridade, o que foi pedido e, se encerrado, o que foi feito.
+  No serviço registrado já executado, a data e hora também. A equipe de TI edita sempre; quem abriu, enquanto o
+  chamado estiver aberto. Cada alteração fica no histórico (antes e depois).
+- **Excluir chamado de serviço** (gestor de TI, coordenador e administrador), com motivo. O chamado não é apagado:
+  fica Cancelado, sai da lista e das contagens e pode ser consultado no filtro **Excluídos**, com quem excluiu,
+  quando e por quê. Chamado com custo lançado precisa do estorno antes; o de equipamento continua sendo cancelado.
+- Cada imagem anexada guarda uma **impressão digital visual** (64 bits), base para, numa próxima versão, reconhecer
+  a mesma imagem (ex.: a mesma tela de erro) em chamados anteriores e sugerir a solução.
+- Banco de dados: script `db/31_anexo_chamado.sql` (anexos e exclusão; roda no `sisti atualizar`).
+
 ## 1.21.0 (28/12/2026)
 
 - **Abrir chamado pela tela Chamados**: botão **Abrir chamado**, com a escolha entre

@@ -30,3 +30,4 @@
 28_backup_tela.sql
 29_tipo_servico.sql
 30_chamado_servico.sql
+31_anexo_chamado.sql

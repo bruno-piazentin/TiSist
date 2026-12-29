@@ -10,7 +10,7 @@ const LADO_MAX = 1600;      // foto enviada
 const LADO_MINI = 360;      // miniatura da lista
 
 /** Redimensiona mantendo a proporção e devolve JPEG em data URL. */
-async function reduzir(arquivo: File, lado: number, qualidade: number) {
+export async function reduzir(arquivo: File, lado: number, qualidade: number) {
   let origem: ImageBitmap | HTMLImageElement;
   try { origem = await createImageBitmap(arquivo, { imageOrientation: 'from-image' } as ImageBitmapOptions); }
   catch {

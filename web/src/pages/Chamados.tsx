@@ -8,6 +8,7 @@ import {
 import { DecidirOrcamento } from './Aprovacoes';
 import { LancarCusto } from './Custos';
 import { NovoChamado } from './NovoChamado';
+import { AnexosChamado } from './AnexosChamado';
 
 /** Onde o chamado é atendido (escolhido na abertura). */
 export const LOCAL_ATENDIMENTO: Record<string, { rotulo: string; cor: string }> = {
@@ -41,6 +42,7 @@ export function Chamados() {
         <select aria-label="Situação" value={f.situacao} onChange={e => setF({ ...f, situacao: e.target.value })}>
           <option value="abertos">Em aberto</option><option value="todos">Todos</option>
           {Object.entries(SITUACAO_CHAMADO).map(([k, s]) => <option key={k} value={k}>{s.rotulo}</option>)}
+          <option value="EXCLUIDO">Excluídos (serviço)</option>
         </select>
         <Opcoes itens={ref.lojas} valor={f.loja} onChange={v => setF({ ...f, loja: v })} vazio="Todas as lojas" rotulo={l => `${l.codigo} – ${l.nome_fantasia}`} />
         <select aria-label="Tipo de chamado" value={f.tipo} onChange={e => setF({ ...f, tipo: e.target.value })}>
@@ -155,9 +157,12 @@ export function ChamadoDetalhe({ id }: { id: string }) {
 
 /** Detalhe do chamado de serviço: o que foi pedido, o que foi feito, quem e quando. Não tem orçamento nem movimentação. */
 function ServicoDetalhe({ c, recarregar }: { c: any; recarregar: () => void }) {
-  const { pode } = useApp();
-  const [modal, setModal] = useState<'' | 'encerrar' | 'cancelar' | 'custo'>('');
+  const { pode, usuario } = useApp();
+  const [modal, setModal] = useState<'' | 'encerrar' | 'cancelar' | 'custo' | 'editar' | 'excluir'>('');
   const aberto = !['ENCERRADO', 'CANCELADO'].includes(c.situacao);
+  const excluido = !!c.excluido_em;
+  const podeEditar = !excluido && c.situacao !== 'CANCELADO' && pode('chamado.abrir') && (pode('chamado.tratar') || (c.solicitante_id === usuario?.id && c.situacao === 'ABERTO'));
+  const podeExcluirChamado = !excluido && ['ADMIN', 'GESTOR_TI', 'COORDENADOR'].includes(usuario?.perfil ?? '');
   return (
     <>
       <Voltar padrao="/chamados" />
@@ -172,11 +177,14 @@ function ServicoDetalhe({ c, recarregar }: { c: any; recarregar: () => void }) {
         </div>
         <div className="acoes">
           <Pill mapa={SITUACAO_CHAMADO} valor={c.situacao} /> <Pill mapa={PRIORIDADE} valor={c.prioridade} />
+          {podeEditar && <button className="btn" onClick={() => setModal('editar')}>Editar</button>}
           {aberto && pode('chamado.tratar') && <button className="btn sucesso" onClick={() => setModal('encerrar')}>Encerrar</button>}
           {aberto && pode('chamado.tratar') && <button className="btn perigo" onClick={() => setModal('cancelar')}>Cancelar</button>}
-          {c.equipamento_id && pode('custo.lancar') && <button className="btn" onClick={() => setModal('custo')}>Lançar custo</button>}
+          {c.equipamento_id && !excluido && pode('custo.lancar') && <button className="btn" onClick={() => setModal('custo')}>Lançar custo</button>}
+          {podeExcluirChamado && <button className="btn perigo" onClick={() => setModal('excluir')}>Excluir</button>}
         </div>
       </div>
+      {excluido && <div className="aviso erro" role="status" style={{ marginBottom: 16 }}>Chamado excluído em {dataHora(c.excluido_em)} por {c.excluido_por_nome || '—'}. Motivo: {c.motivo_exclusao}</div>}
       <div className="grade g3" style={{ marginBottom: 16 }}>
         <div className="card span2"><h2>Serviço</h2><dl className="dl">
           <dt>Categoria</dt><dd>{c.categoria_servico}</dd>
@@ -191,13 +199,74 @@ function ServicoDetalhe({ c, recarregar }: { c: any; recarregar: () => void }) {
           {c.registro && <><dt>Registro</dt><dd><Link para={'/registros/' + c.registro}>{c.registro}</Link></dd></>}
         </dl></div>
       </div>
+      <AnexosChamado chamadoId={c.id} podeAnexar={!excluido && pode('chamado.abrir') && (aberto || pode('chamado.tratar') || c.solicitante_id === usuario?.id)} />
       {c.custos.length > 0 && <div className="card"><h2>Custos realizados</h2>
         <Tabela linhas={c.custos} colunas={[{ t: 'Tipo', c: x => TIPO_CUSTO[x.tipo] }, { t: 'Competência', c: x => String(x.competencia).slice(0, 7) }, { t: 'Valor', num: true, c: x => moeda(x.valor) }]} />
       </div>}
+      {modal === 'editar' && <EditarServico c={c} onFechar={() => setModal('')} onOk={recarregar} />}
+      {modal === 'excluir' && <ExcluirServico c={c} onFechar={() => setModal('')} />}
       {modal === 'encerrar' && <EncerrarServico c={c} onFechar={() => setModal('')} onOk={recarregar} />}
       {modal === 'cancelar' && <Cancelar c={c} onFechar={() => setModal('')} onOk={recarregar} />}
       {modal === 'custo' && <LancarCusto inicial={{ equipamento_id: c.equipamento_id, chamado_id: c.id }} rotuloEquip={c.equipamento} onFechar={() => setModal('')} onOk={recarregar} />}
     </>
+  );
+}
+
+/** datetime-local (hora local) a partir de uma data ISO. */
+const paraLocal = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
+
+function EditarServico({ c, onFechar, onOk }: any) {
+  const { ref, avisar } = useApp();
+  const encerrado = c.situacao === 'ENCERRADO';
+  const dataEditavel = encerrado && c.encerrado_em && new Date(c.encerrado_em).getTime() === new Date(c.aberto_em).getTime();
+  const { v, set } = useForm<any>({ loja_id: c.loja_id, categoria_servico_id: c.categoria_servico_id, prioridade: c.prioridade,
+                                    relato: c.relato, solucao: c.solucao || '', quando: paraLocal(c.aberto_em) });
+  const acao = useAcao();
+  const lojas = ref.lojas.filter((l: any) => l.ativo !== false || l.id === c.loja_id);
+  const falta = v.relato.trim().length < 5 ? 'Descreva o que foi pedido' : encerrado && v.solucao.trim().length < 3 ? 'Descreva o que foi feito' : '';
+  const salvar = async () => {
+    const r = await acao.executar(() => api('PUT', `/api/chamados/${c.id}/servico`, {
+      loja_id: v.loja_id, categoria_servico_id: v.categoria_servico_id, prioridade: v.prioridade, relato: v.relato.trim(),
+      solucao: encerrado ? v.solucao.trim() : null, ...(dataEditavel && v.quando ? { aberto_em: new Date(v.quando).toISOString() } : {}),
+    }));
+    if (r) { avisar(r.alterado === false ? 'Nada foi alterado' : 'Chamado atualizado'); onOk(); onFechar(); }
+  };
+  return (
+    <Modal titulo={`Editar chamado nº ${c.numero}`} onFechar={onFechar} rodape={<>
+      <span className="muted small" style={{ marginRight: 'auto' }}>{falta}</span>
+      <button className="btn" onClick={onFechar}>Cancelar</button>
+      <button className="btn primario" disabled={!!falta || acao.enviando} onClick={salvar}>Salvar</button></>}>
+      {acao.erro && <div className="aviso erro" role="alert">{acao.erro}</div>}
+      <div className="campos">
+        <Campo rotulo="Loja" obrigatorio>{c.equipamento_id
+          ? <input value={`${c.loja_codigo} – ${c.loja}`} disabled title="Com equipamento, a loja é a do equipamento" />
+          : <Opcoes itens={lojas} valor={v.loja_id} onChange={set('loja_id')} rotulo={l => `${l.codigo} – ${l.nome_fantasia}`} vazio={false} />}</Campo>
+        <Campo rotulo="Categoria do serviço" obrigatorio><Opcoes itens={(ref.categoriasServico ?? []).filter((x: any) => x.ativo !== false || x.id === c.categoria_servico_id)} valor={v.categoria_servico_id} onChange={set('categoria_servico_id')} rotulo={x => x.nome} vazio={false} /></Campo>
+        <Campo rotulo="Prioridade"><select value={v.prioridade} onChange={set('prioridade')}>{Object.entries(PRIORIDADE).map(([k, p]) => <option key={k} value={k}>{p.rotulo}</option>)}</select></Campo>
+        {dataEditavel && <Campo rotulo="Data e hora do serviço"><input type="datetime-local" value={v.quando} onChange={set('quando')} /></Campo>}
+        <Campo rotulo="O que foi pedido" obrigatorio largo><textarea value={v.relato} onChange={set('relato')} /></Campo>
+        {encerrado && <Campo rotulo="O que foi feito" obrigatorio largo><textarea value={v.solucao} onChange={set('solucao')} /></Campo>}
+      </div>
+    </Modal>
+  );
+}
+
+function ExcluirServico({ c, onFechar }: any) {
+  const { avisar, navegar } = useApp();
+  const { v, set } = useForm<any>({ motivo: '' });
+  const acao = useAcao();
+  const salvar = async () => {
+    if (await acao.executar(() => api('POST', `/api/chamados/${c.id}/excluir`, { motivo: v.motivo.trim() }))) {
+      avisar(`Chamado nº ${c.numero} excluído`); onFechar(); navegar('/chamados');
+    }
+  };
+  return (
+    <Modal titulo={`Excluir chamado nº ${c.numero}`} onFechar={onFechar} rodape={<><button className="btn" onClick={onFechar}>Voltar</button>
+      <button className="btn perigo" disabled={acao.enviando || v.motivo.trim().length < 5} onClick={salvar}>Excluir chamado</button></>}>
+      {acao.erro && <div className="aviso erro" role="alert">{acao.erro}</div>}
+      <p className="muted small" style={{ marginTop: 0 }}>O chamado sai da lista e das contagens. Ele não é apagado: fica guardado com quem excluiu, quando e o motivo, e pode ser consultado no filtro <strong>Excluídos</strong>.</p>
+      <Campo rotulo="Motivo (lançado em duplicidade, aberto por engano…)" obrigatorio largo><textarea value={v.motivo} onChange={set('motivo')} autoFocus /></Campo>
+    </Modal>
   );
 }
 

@@ -6,6 +6,7 @@ import { exigir, pode, type Usuario } from '../auth';
 import { enviarCsv, HttpError, validar, type Router } from '../http';
 import { movimentar } from './equipamentos';
 import { opcional, uuid } from '../validacao';
+import { registrarEvento } from '../evento';
 
 
 export const abrirChamadoSchema = z.object({
@@ -151,7 +152,7 @@ async function abrirServico(db: Db, u: Usuario, d: AbrirChamado) {
 }
 
 const SELECT_CHAMADO = `
-  SELECT c.*, e.descricao AS equipamento, cs.nome AS categoria_servico, (SELECT rg.numero FROM registro rg WHERE rg.id = c.registro_id) AS registro, e.numero_serie, e.status AS status_equipamento, p.modelo,
+  SELECT c.*, e.descricao AS equipamento, cs.nome AS categoria_servico, (SELECT rg.numero FROM registro rg WHERE rg.id = c.registro_id) AS registro, (SELECT ux.nome FROM usuario ux WHERE ux.id = c.excluido_por) AS excluido_por_nome, e.numero_serie, e.status AS status_equipamento, p.modelo,
          l.codigo AS loja_codigo, l.nome_fantasia AS loja, f.razao_social AS fornecedor,
          cr.nome AS categoria_relatada, cf.nome AS categoria_confirmada, us.nome AS solicitante, tc.nome AS tecnico,
          extract(day FROM now() - coalesce((SELECT max(ocorrido_em) FROM movimentacao mv WHERE mv.chamado_id = c.id), c.aberto_em))::int AS dias_sem_movimento
@@ -168,8 +169,10 @@ export function rotasChamados(r: Router) {
     const f: string[] = []; const p: unknown[] = [];
     const add = (cond: string, v: unknown) => { p.push(v); f.push(cond.replace('?', '$' + p.length)); };
     const sit = q.get('situacao') || 'abertos';
+    // chamado de serviço excluído só aparece no filtro "Excluídos"
+    if (sit === 'EXCLUIDO') f.push('c.excluido_em IS NOT NULL'); else f.push('c.excluido_em IS NULL');
     if (sit === 'abertos') f.push(`c.situacao NOT IN ('ENCERRADO','CANCELADO')`);
-    else if (sit !== 'todos') add('c.situacao = ?', sit);
+    else if (sit !== 'todos' && sit !== 'EXCLUIDO') add('c.situacao = ?', sit);
     if (q.get('loja')) add('c.loja_id = ?', q.get('loja'));
     if (q.get('equipamento')) add('c.equipamento_id = ?', q.get('equipamento'));
     if (q.get('prioridade')) add('c.prioridade = ?::prioridade', q.get('prioridade'));
@@ -226,6 +229,69 @@ export function rotasChamados(r: Router) {
                                   WHERE id = $1 AND situacao NOT IN ('ENCERRADO','CANCELADO') RETURNING id`, [params.id, ...cols.map(c => d[c])]);
       if (!r2.length) throw new HttpError(422, 'Chamado inexistente ou já encerrado');
       return { id: params.id };
+    });
+  });
+
+  // Editar chamado de serviço: loja, categoria, prioridade, o que foi pedido e, se encerrado, o que foi feito.
+  // A data só muda no serviço registrado já executado (abertura = encerramento).
+  r.put('/api/chamados/:id/servico', async ({ usuario, params, body }) => {
+    const u = exigir(usuario, 'chamado.abrir');
+    const d = validar(z.object({
+      loja_id: uuid, categoria_servico_id: uuid, prioridade: z.enum(['BAIXA', 'MEDIA', 'ALTA', 'CRITICA']),
+      relato: z.string().trim().min(5, 'Descreva o que foi pedido').max(4000),
+      solucao: opcional(z.string().trim().max(4000)), aberto_em: opcional(z.string().datetime({ offset: true })),
+    }), body);
+    return tx(u.id, async db => {
+      const c = await db.one(`SELECT id, tipo, situacao, solicitante_id, equipamento_id, loja_id, categoria_servico_id, prioridade, relato, solucao,
+                                     aberto_em, encerrado_em, excluido_em FROM chamado WHERE id = $1 FOR UPDATE`, [params.id]);
+      if (!c) throw new HttpError(404, 'Chamado não encontrado ou sem acesso');
+      if (c.tipo !== 'SERVICO') throw new HttpError(422, 'Só o chamado de serviço é editado por aqui');
+      if (c.excluido_em || c.situacao === 'CANCELADO') throw new HttpError(422, 'Chamado cancelado ou excluído não pode ser editado');
+      if (!pode(u, 'chamado.tratar') && !(c.solicitante_id === u.id && c.situacao === 'ABERTO')) {
+        throw new HttpError(403, 'Só a equipe de TI edita o chamado; quem abriu edita enquanto ele estiver aberto');
+      }
+      const encerrado = c.situacao === 'ENCERRADO';
+      if (encerrado && (!d.solucao || d.solucao.length < 3)) throw new HttpError(400, 'Descreva o que foi feito');
+      const loja = c.equipamento_id ? c.loja_id : d.loja_id;   // com equipamento, a loja é a do equipamento
+      let aberto = c.aberto_em as Date, fim = c.encerrado_em as Date | null;
+      if (d.aberto_em && Date.parse(d.aberto_em) !== new Date(c.aberto_em).getTime()) {
+        if (!(encerrado && fim && fim.getTime() === aberto.getTime())) throw new HttpError(422, 'A data só pode ser alterada no serviço registrado já executado');
+        if (Date.parse(d.aberto_em) > Date.now() + 5 * 60_000) throw new HttpError(422, 'A data do serviço não pode ser no futuro');
+        aberto = new Date(d.aberto_em); fim = aberto;
+      }
+      const novo: Record<string, unknown> = { loja_id: loja, categoria_servico_id: d.categoria_servico_id, prioridade: d.prioridade, relato: d.relato,
+                                              solucao: encerrado ? d.solucao : c.solucao, aberto_em: aberto.toISOString(), encerrado_em: fim ? fim.toISOString() : null };
+      const atual: Record<string, unknown> = { loja_id: c.loja_id, categoria_servico_id: c.categoria_servico_id, prioridade: c.prioridade, relato: c.relato,
+                                               solucao: c.solucao, aberto_em: new Date(c.aberto_em).toISOString(), encerrado_em: c.encerrado_em ? new Date(c.encerrado_em).toISOString() : null };
+      const mudou = Object.keys(novo).filter(k => novo[k] !== atual[k]);
+      if (!mudou.length) return { id: c.id, alterado: false };
+      await db.query(`UPDATE chamado SET loja_id = $2, categoria_servico_id = $3, prioridade = $4, relato = $5, solucao = $6, aberto_em = $7, encerrado_em = $8 WHERE id = $1`,
+                     [c.id, novo.loja_id, novo.categoria_servico_id, novo.prioridade, novo.relato, novo.solucao, novo.aberto_em, novo.encerrado_em]);
+      await registrarEvento(db, { tipo: 'CHAMADO_EDITADO', entidade: 'chamado', entidadeId: c.id, usuarioId: u.id,
+                                  payload: { anterior: Object.fromEntries(mudou.map(k => [k, atual[k]])), novo: Object.fromEntries(mudou.map(k => [k, novo[k]])) } });
+      return { id: c.id, alterado: true };
+    });
+  });
+
+  // Excluir chamado de serviço (gestor de TI, coordenador e administrador). Não apaga: fica Cancelado e
+  // marcado como excluído, fora das listas e contagens, com quem excluiu, quando e o motivo.
+  r.post('/api/chamados/:id/excluir', async ({ usuario, params, body }) => {
+    const u = exigir(usuario);
+    if (!['ADMIN', 'GESTOR_TI', 'COORDENADOR'].includes(u.perfil)) throw new HttpError(403, 'Só o gestor de TI, o coordenador ou o administrador excluem chamado');
+    const d = validar(z.object({ motivo: z.string().trim().min(5, 'Informe o motivo (mínimo de 5 caracteres)').max(500) }), body);
+    return tx(u.id, async db => {
+      const c = await db.one('SELECT id, numero, tipo, situacao, excluido_em FROM chamado WHERE id = $1 FOR UPDATE', [params.id]);
+      if (!c) throw new HttpError(404, 'Chamado não encontrado ou sem acesso');
+      if (c.tipo !== 'SERVICO') throw new HttpError(422, 'Só chamado de serviço pode ser excluído; o de equipamento é cancelado');
+      if (c.excluido_em) throw new HttpError(422, 'Chamado já excluído');
+      const custo = await db.one(`SELECT count(*)::int AS n FROM custo_lancamento cl WHERE cl.chamado_id = $1 AND cl.estorno_de IS NULL
+                                      AND NOT EXISTS (SELECT 1 FROM custo_lancamento x WHERE x.estorno_de = cl.id)`, [c.id]);
+      if (custo.n) throw new HttpError(422, 'O chamado tem custo lançado: estorne o custo antes de excluir');
+      await db.query(`UPDATE chamado SET situacao = 'CANCELADO', encerrado_em = coalesce(encerrado_em, now()),
+                        excluido_em = now(), excluido_por = $2, motivo_exclusao = $3 WHERE id = $1`, [c.id, u.id, d.motivo]);
+      await registrarEvento(db, { tipo: 'CHAMADO_EXCLUIDO', entidade: 'chamado', entidadeId: c.id, usuarioId: u.id,
+                                  payload: { numero: c.numero, situacao_anterior: c.situacao, motivo: d.motivo } });
+      return { ok: true };
     });
   });
 

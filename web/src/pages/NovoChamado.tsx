@@ -5,6 +5,7 @@ import { acaoOffline, api } from '../api';
 import { uuid } from '../offline';
 import { Campo, Carregando, Link, Modal, Opcoes, PRIORIDADE, STATUS, Pill, Tabela, useAcao, useApp, useCarregar, useForm } from '../ui';
 import { AbrirChamado } from './Equipamentos';
+import { SeletorAnexos, enviarAnexos } from './AnexosChamado';
 
 /** "agora" no formato do campo datetime-local (hora local). */
 function agoraLocal() {
@@ -79,6 +80,8 @@ function ChamadoServico({ onFechar, onOk }: { onFechar: () => void; onOk: () => 
   });
   const acao = useAcao();
   const [feito, setFeito] = useState<any>(null);
+  const [anexos, setAnexos] = useState<File[]>([]);
+  const [enviandoAnexo, setEnviandoAnexo] = useState('');
   const falta = !v.loja_id ? 'Escolha a loja' : !v.categoria_servico_id ? 'Escolha a categoria do serviço'
     : v.relato.trim().length < 5 ? 'Descreva o que foi pedido' : v.executado && v.solucao.trim().length < 3 ? 'Descreva o que foi feito' : '';
 
@@ -91,17 +94,25 @@ function ChamadoServico({ onFechar, onOk }: { onFechar: () => void; onOk: () => 
     }, `Serviço: ${cat?.nome ?? ''} – ${v.relato.slice(0, 60)}`));
     if (!r) return;
     onOk();
-    if (r.enfileirado) { avisar('Sem conexão: chamado guardado na fila offline', 'info'); if (!outro) onFechar(); }
-    else if (outro) avisar(`Chamado nº ${r.resultado.numero} ${v.executado ? 'registrado (encerrado)' : 'aberto'}`);
-    else { setFeito({ ...r.resultado, executado: v.executado }); return; }
-    // "Registrar e abrir outro": mantém loja, categoria e data; limpa os textos
-    setV({ ...v, relato: '', solucao: '' });
+    // Anexos: enviados depois que o chamado existe (na fila offline não vão: anexe pelo chamado depois)
+    let anexo = { enviados: 0, falhas: [] as string[] };
+    if (anexos.length && !r.enfileirado) {
+      anexo = await enviarAnexos(r.resultado.id, anexos, (n, t) => setEnviandoAnexo(`Enviando anexo ${Math.min(n + 1, t)} de ${t}…`));
+      setEnviandoAnexo('');
+    }
+    if (r.enfileirado) { avisar(anexos.length ? 'Sem conexão: chamado guardado na fila offline, SEM os anexos. Anexe pelo chamado quando a conexão voltar.' : 'Sem conexão: chamado guardado na fila offline', 'info'); if (!outro) onFechar(); }
+    else if (outro) avisar(`Chamado nº ${r.resultado.numero} ${v.executado ? 'registrado (encerrado)' : 'aberto'}${anexo.falhas.length ? '. Anexos não enviados: ' + anexo.falhas.join(' · ') : ''}`, anexo.falhas.length ? 'erro' : undefined);
+    else { setFeito({ ...r.resultado, executado: v.executado, anexos: anexo }); return; }
+    // "Registrar e abrir outro": mantém loja, categoria e data; limpa os textos e os anexos
+    setV({ ...v, relato: '', solucao: '' }); setAnexos([]);
   };
 
   if (feito) return (
     <Modal titulo={`Chamado nº ${feito.numero} ${feito.executado ? 'registrado' : 'aberto'}`} onFechar={onFechar}
       rodape={<><Link para={'/chamados/' + feito.id} className="btn">Ver chamado</Link><button className="btn primario" onClick={onFechar}>Fechar</button></>}>
       <div className="aviso ok">{feito.executado ? 'Serviço registrado como executado (chamado encerrado).' : 'Chamado de serviço aberto. Encerre-o quando o serviço for feito.'}</div>
+      {feito.anexos?.enviados > 0 && <div className="muted small" style={{ marginBottom: 6 }}>{feito.anexos.enviados === 1 ? '1 arquivo anexado.' : `${feito.anexos.enviados} arquivos anexados.`}</div>}
+      {feito.anexos?.falhas.length > 0 && <div className="aviso atencao" role="alert">Não foi possível anexar: {feito.anexos.falhas.join(' · ')}. Anexe de novo pelo chamado.</div>}
       {feito.registro && <div className="muted small">Registro <Link para={'/registros/' + feito.registro}>{feito.registro}</Link> (use este número se precisar cancelar)</div>}
     </Modal>
   );
@@ -110,8 +121,8 @@ function ChamadoServico({ onFechar, onOk }: { onFechar: () => void; onOk: () => 
     <Modal titulo="Chamado de serviço" onFechar={onFechar} rodape={<>
       <span className="muted small" style={{ marginRight: 'auto' }}>{falta}</span>
       <button className="btn" onClick={onFechar}>Cancelar</button>
-      <button className="btn" disabled={!!falta || acao.enviando} onClick={() => enviar(true)}>Registrar e abrir outro</button>
-      <button className="btn primario" disabled={!!falta || acao.enviando} onClick={() => enviar(false)}>{v.executado ? 'Registrar serviço' : 'Abrir chamado'}</button></>}>
+      <button className="btn" disabled={!!falta || acao.enviando || !!enviandoAnexo} onClick={() => enviar(true)}>Registrar e abrir outro</button>
+      <button className="btn primario" disabled={!!falta || acao.enviando || !!enviandoAnexo} onClick={() => enviar(false)}>{enviandoAnexo || (v.executado ? 'Registrar serviço' : 'Abrir chamado')}</button></>}>
       {acao.erro && <div className="aviso erro" role="alert">{acao.erro}</div>}
       <div className="campos">
         <Campo rotulo="Loja" obrigatorio><Opcoes itens={lojas} valor={v.loja_id} onChange={set('loja_id')} rotulo={l => `${l.codigo} – ${l.nome_fantasia}`} /></Campo>
@@ -130,6 +141,11 @@ function ChamadoServico({ onFechar, onOk }: { onFechar: () => void; onOk: () => 
           <Campo rotulo="Data e hora do serviço"><input type="datetime-local" value={v.quando} max={agoraLocal()} onChange={set('quando')} /></Campo>
         </div>
       )}
+      <div className="campos" style={{ marginTop: 12 }}>
+        <Campo rotulo="Anexos (prints, fotos e documentos do problema)" largo>
+          <SeletorAnexos arquivos={anexos} onMudar={setAnexos} desabilitado={acao.enviando || !!enviandoAnexo} />
+        </Campo>
+      </div>
       {(ref.categoriasServico ?? []).length === 0 && <div className="aviso atencao" style={{ marginTop: 12 }}>Nenhuma categoria de serviço cadastrada: cadastre em Cadastros base → Categorias de serviço.</div>}
     </Modal>
   );
