@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { tx, type Db } from '../db';
-import { exigir, pode, type Usuario } from '../auth';
+import { exigir, pode, PERFIS_REDE, type Usuario } from '../auth';
 import { enviarCsv, HttpError, validar, type Router } from '../http';
 import { movimentar } from './equipamentos';
 import { opcional, uuid } from '../validacao';
@@ -18,6 +18,7 @@ export const abrirChamadoSchema = z.object({
   categoria_servico_id: opcional(uuid),
   executado: z.boolean().default(false),      // serviço já feito: o chamado é registrado encerrado
   solucao: opcional(z.string().trim().max(4000)),
+  tempo_gasto_min: opcional(z.coerce.number().int().min(1, 'Tempo gasto: informe ao menos 1 minuto').max(14400, 'Tempo gasto: no máximo 10 dias')),   // serviço: esforço do técnico, em minutos
   prioridade: z.enum(['BAIXA', 'MEDIA', 'ALTA', 'CRITICA']).default('MEDIA'),
   categoria_falha_relatada_id: opcional(uuid),
   relato: z.string().min(5, 'Descreva o problema'),
@@ -144,11 +145,11 @@ async function abrirServico(db: Db, u: Usuario, d: AbrirChamado) {
   }
   return db.one(
     `INSERT INTO chamado (id, tipo, prioridade, equipamento_id, loja_id, categoria_servico_id, relato, solicitante_id, aberto_em,
-                          situacao, encerrado_em, solucao, tecnico_id)
+                          situacao, encerrado_em, solucao, tecnico_id, tempo_gasto_min)
      VALUES ($1, 'SERVICO', $2, $3, $4, $5, $6, $7, $8, CASE WHEN $9 THEN 'ENCERRADO' ELSE 'ABERTO' END,
-             CASE WHEN $9 THEN $8::timestamptz END, $10, CASE WHEN $9 THEN $7::uuid END)
+             CASE WHEN $9 THEN $8::timestamptz END, $10, CASE WHEN $9 THEN $7::uuid END, CASE WHEN $9 THEN $11::int END)
      RETURNING id, numero, prioridade, situacao, em_garantia, reincidente`,
-    [d.id, d.prioridade, d.equipamento_id, loja, d.categoria_servico_id, d.relato, u.id, aberto, d.executado, d.solucao]);
+    [d.id, d.prioridade, d.equipamento_id, loja, d.categoria_servico_id, d.relato, u.id, aberto, d.executado, d.solucao, d.tempo_gasto_min]);
 }
 
 const SELECT_CHAMADO = `
@@ -178,7 +179,11 @@ export function rotasChamados(r: Router) {
     if (q.get('prioridade')) add('c.prioridade = ?::prioridade', q.get('prioridade'));
     if (q.get('tipo') === 'SERVICO') f.push(`c.tipo = 'SERVICO'`);
     else if (q.get('tipo') === 'EQUIPAMENTO') f.push(`c.tipo <> 'SERVICO'`);
-    if (q.get('categoria_servico')) add('c.categoria_servico_id = ?', q.get('categoria_servico'));
+    if (/^[0-9a-f-]{36}$/i.test(q.get('categoria_servico') || '')) add('c.categoria_servico_id = ?', q.get('categoria_servico'));
+    const at = q.get('atendente');
+    if (at === 'eu') add('c.tecnico_id = ?', u.id);
+    else if (at === 'sem') f.push('c.tecnico_id IS NULL');
+    else if (at && /^[0-9a-f-]{36}$/i.test(at)) add('c.tecnico_id = ?', at);
     if (q.get('q')) add(`(e.descricao ILIKE ? OR e.numero_serie ILIKE $${p.length + 1} OR c.relato ILIKE $${p.length + 1} OR cs.nome ILIKE $${p.length + 1} OR c.solucao ILIKE $${p.length + 1} OR c.numero::text = $${p.length + 2})`, `%${q.get('q')}%`);
     if (q.get('q')) p.push(q.get('q'));
     const linhas = await tx(u.id, db => db.query(
@@ -240,10 +245,11 @@ export function rotasChamados(r: Router) {
       loja_id: uuid, categoria_servico_id: uuid, prioridade: z.enum(['BAIXA', 'MEDIA', 'ALTA', 'CRITICA']),
       relato: z.string().trim().min(5, 'Descreva o que foi pedido').max(4000),
       solucao: opcional(z.string().trim().max(4000)), aberto_em: opcional(z.string().datetime({ offset: true })),
+      tempo_gasto_min: opcional(z.coerce.number().int().min(1, 'Tempo gasto: informe ao menos 1 minuto').max(14400, 'Tempo gasto: no máximo 10 dias')),
     }), body);
     return tx(u.id, async db => {
       const c = await db.one(`SELECT id, tipo, situacao, solicitante_id, equipamento_id, loja_id, categoria_servico_id, prioridade, relato, solucao,
-                                     aberto_em, encerrado_em, excluido_em FROM chamado WHERE id = $1 FOR UPDATE`, [params.id]);
+                                     aberto_em, encerrado_em, excluido_em, tempo_gasto_min FROM chamado WHERE id = $1 FOR UPDATE`, [params.id]);
       if (!c) throw new HttpError(404, 'Chamado não encontrado ou sem acesso');
       if (c.tipo !== 'SERVICO') throw new HttpError(422, 'Só o chamado de serviço é editado por aqui');
       if (c.excluido_em || c.situacao === 'CANCELADO') throw new HttpError(422, 'Chamado cancelado ou excluído não pode ser editado');
@@ -260,13 +266,15 @@ export function rotasChamados(r: Router) {
         aberto = new Date(d.aberto_em); fim = aberto;
       }
       const novo: Record<string, unknown> = { loja_id: loja, categoria_servico_id: d.categoria_servico_id, prioridade: d.prioridade, relato: d.relato,
-                                              solucao: encerrado ? d.solucao : c.solucao, aberto_em: aberto.toISOString(), encerrado_em: fim ? fim.toISOString() : null };
+                                              solucao: encerrado ? d.solucao : c.solucao, aberto_em: aberto.toISOString(), encerrado_em: fim ? fim.toISOString() : null,
+                                              tempo_gasto_min: encerrado ? (d.tempo_gasto_min ?? null) : c.tempo_gasto_min };
       const atual: Record<string, unknown> = { loja_id: c.loja_id, categoria_servico_id: c.categoria_servico_id, prioridade: c.prioridade, relato: c.relato,
-                                               solucao: c.solucao, aberto_em: new Date(c.aberto_em).toISOString(), encerrado_em: c.encerrado_em ? new Date(c.encerrado_em).toISOString() : null };
+                                               solucao: c.solucao, aberto_em: new Date(c.aberto_em).toISOString(), encerrado_em: c.encerrado_em ? new Date(c.encerrado_em).toISOString() : null,
+                                               tempo_gasto_min: c.tempo_gasto_min };
       const mudou = Object.keys(novo).filter(k => novo[k] !== atual[k]);
       if (!mudou.length) return { id: c.id, alterado: false };
-      await db.query(`UPDATE chamado SET loja_id = $2, categoria_servico_id = $3, prioridade = $4, relato = $5, solucao = $6, aberto_em = $7, encerrado_em = $8 WHERE id = $1`,
-                     [c.id, novo.loja_id, novo.categoria_servico_id, novo.prioridade, novo.relato, novo.solucao, novo.aberto_em, novo.encerrado_em]);
+      await db.query(`UPDATE chamado SET loja_id = $2, categoria_servico_id = $3, prioridade = $4, relato = $5, solucao = $6, aberto_em = $7, encerrado_em = $8, tempo_gasto_min = $9 WHERE id = $1`,
+                     [c.id, novo.loja_id, novo.categoria_servico_id, novo.prioridade, novo.relato, novo.solucao, novo.aberto_em, novo.encerrado_em, novo.tempo_gasto_min]);
       await registrarEvento(db, { tipo: 'CHAMADO_EDITADO', entidade: 'chamado', entidadeId: c.id, usuarioId: u.id,
                                   payload: { anterior: Object.fromEntries(mudou.map(k => [k, atual[k]])), novo: Object.fromEntries(mudou.map(k => [k, novo[k]])) } });
       return { id: c.id, alterado: true };
@@ -295,6 +303,53 @@ export function rotasChamados(r: Router) {
     });
   });
 
+  // Atendentes possíveis do chamado: equipe de TI ativa (técnico, coordenador, gestor) com acesso à loja dele
+  const PERFIS_ATENDENTE = ['TECNICO', 'COORDENADOR', 'GESTOR_TI'];
+  const atendentesDa = (db: Db, lojaId: string) => db.query(
+    `SELECT u.id, u.nome, pf.codigo AS perfil FROM usuario u JOIN perfil pf ON pf.id = u.perfil_id
+      WHERE u.ativo AND pf.codigo = ANY($1::text[])
+        AND (pf.codigo = ANY($2::text[]) OR EXISTS (SELECT 1 FROM usuario_loja ul WHERE ul.usuario_id = u.id AND ul.loja_id = $3))
+      ORDER BY u.nome`, [PERFIS_ATENDENTE, PERFIS_REDE, lojaId]);
+
+  r.get('/api/chamados/:id/atendentes', async ({ usuario, params }) => {
+    const u = exigir(usuario, 'chamado.tratar');
+    return tx(u.id, async db => {
+      const c = await db.one('SELECT id, loja_id FROM chamado WHERE id = $1', [params.id]);
+      if (!c) throw new HttpError(404, 'Chamado não encontrado');
+      return atendentesDa(db, c.loja_id);
+    });
+  });
+
+  // Transferir o chamado para outro atendente (ou atribuir, se ainda não tem). Fica no histórico do chamado.
+  r.post('/api/chamados/:id/transferir', async ({ usuario, params, body }) => {
+    const u = exigir(usuario, 'chamado.tratar');
+    const d = validar(z.object({ tecnico_id: uuid, motivo: opcional(z.string().trim().max(300)) }), body);
+    return tx(u.id, async db => {
+      const c = await db.one(`SELECT c.id, c.numero, c.loja_id, c.tecnico_id, c.situacao, c.excluido_em, t.nome AS tecnico
+                                FROM chamado c LEFT JOIN usuario t ON t.id = c.tecnico_id WHERE c.id = $1 FOR UPDATE OF c`, [params.id]);
+      if (!c) throw new HttpError(404, 'Chamado não encontrado ou sem acesso');
+      if (c.excluido_em || ['ENCERRADO', 'CANCELADO'].includes(c.situacao)) throw new HttpError(422, 'Chamado encerrado, cancelado ou excluído não é transferido');
+      if (c.tecnico_id === d.tecnico_id) throw new HttpError(422, 'O chamado já está com este atendente');
+      const destino = (await atendentesDa(db, c.loja_id)).find((x: any) => x.id === d.tecnico_id);
+      if (!destino) throw new HttpError(422, 'Atendente inválido: escolha alguém da equipe de TI, ativo e com acesso à loja do chamado');
+      await db.query('UPDATE chamado SET tecnico_id = $2 WHERE id = $1', [c.id, d.tecnico_id]);
+      await registrarEvento(db, { tipo: 'CHAMADO_TRANSFERIDO', entidade: 'chamado', entidadeId: c.id, usuarioId: u.id,
+                                  payload: { numero: c.numero, de: c.tecnico_id ? { id: c.tecnico_id, nome: c.tecnico } : null,
+                                             para: { id: destino.id, nome: destino.nome }, motivo: d.motivo ?? null } });
+      return { ok: true, tecnico: destino.nome };
+    });
+  });
+
+  // Histórico de atendentes do chamado (transferências)
+  r.get('/api/chamados/:id/transferencias', async ({ usuario, params }) => {
+    const u = exigir(usuario);
+    return tx(u.id, async db => {
+      if (!await db.one('SELECT id FROM chamado WHERE id = $1', [params.id])) throw new HttpError(404, 'Chamado não encontrado');
+      return db.query(`SELECT ev.ocorrido_em, ev.payload, us.nome AS usuario FROM evento ev LEFT JOIN usuario us ON us.id = ev.usuario_id
+                        WHERE ev.entidade = 'chamado' AND ev.entidade_id = $1 AND ev.tipo = 'CHAMADO_TRANSFERIDO' ORDER BY ev.ocorrido_em`, [params.id]);
+    });
+  });
+
   r.post('/api/chamados/:id/encerrar', async ({ usuario, params, body }) => {
     const u = exigir(usuario, 'chamado.tratar');
     return tx(u.id, async db => {
@@ -303,10 +358,12 @@ export function rotasChamados(r: Router) {
       if (!c) throw new HttpError(404, 'Chamado inexistente ou já encerrado');
       if (c.tipo === 'SERVICO') {
         // Serviço: registra o que foi feito; não depende do status do equipamento (o serviço não o movimenta)
-        const s = validar(z.object({ solucao: z.string().trim().min(3, 'Descreva o que foi feito').max(4000), categoria_servico_id: opcional(uuid) }), body);
+        const s = validar(z.object({ solucao: z.string().trim().min(3, 'Descreva o que foi feito').max(4000), categoria_servico_id: opcional(uuid),
+                                     tempo_gasto_min: opcional(z.coerce.number().int().min(1, 'Tempo gasto: informe ao menos 1 minuto').max(14400, 'Tempo gasto: no máximo 10 dias')) }), body);
         await db.query(`UPDATE chamado SET situacao = 'ENCERRADO', encerrado_em = now(), solucao = $2,
-                          categoria_servico_id = coalesce($3, categoria_servico_id), tecnico_id = coalesce(tecnico_id, $4) WHERE id = $1`,
-                       [params.id, s.solucao, s.categoria_servico_id, u.id]);
+                          categoria_servico_id = coalesce($3, categoria_servico_id), tecnico_id = coalesce(tecnico_id, $4),
+                          tempo_gasto_min = $5 WHERE id = $1`,
+                       [params.id, s.solucao, s.categoria_servico_id, u.id, s.tempo_gasto_min]);
         return { ok: true };
       }
       const d = validar(z.object({ categoria_falha_id: uuid, causa_raiz: z.string().min(3), diagnostico: opcional(z.string()) }), body);

@@ -15,6 +15,41 @@ function projetar(valores: number[], meses: number): number[] {
 }
 
 export function rotasDashboard(r: Router) {
+  // Chamados de serviço: tempo de conclusão (abertura até encerramento) e tempo gasto informado pelo técnico.
+  // Período pela data de encerramento. Serviço registrado "já executado" (abertura = encerramento) não tem
+  // duração: entra na contagem e no tempo gasto, mas não na média/mediana de conclusão.
+  r.get('/api/dashboard/servicos', async ({ usuario, query }) => {
+    const u = exigir(usuario);
+    const meses = Math.min(Math.max(Number(query.get('meses') || 12), 1), 36);
+    const loja = query.get('loja') || null;
+    const P = [meses, loja];
+    const ini = `date_trunc('month', now()) - make_interval(months => $1::int - 1)`;
+    const base = `FROM chamado c LEFT JOIN categoria_servico cs ON cs.id = c.categoria_servico_id JOIN loja l ON l.id = c.loja_id
+                  WHERE c.tipo = 'SERVICO' AND c.excluido_em IS NULL AND c.situacao = 'ENCERRADO' AND c.encerrado_em >= ${ini}
+                    AND ($2::uuid IS NULL OR c.loja_id = $2::uuid)`;
+    const dur = `(extract(epoch FROM c.encerrado_em - c.aberto_em) / 3600.0)`;
+    const comDur = 'c.encerrado_em > c.aberto_em';
+    const metricas = `count(*)::int AS qtd, count(*) FILTER (WHERE ${comDur})::int AS qtd_com_duracao,
+        round(avg(${dur}) FILTER (WHERE ${comDur})::numeric, 1) AS media_h,
+        round((percentile_cont(0.5) WITHIN GROUP (ORDER BY ${dur}) FILTER (WHERE ${comDur}))::numeric, 1) AS mediana_h,
+        count(c.tempo_gasto_min)::int AS qtd_tempo_gasto, round(avg(c.tempo_gasto_min))::int AS tempo_gasto_medio_min,
+        coalesce(sum(c.tempo_gasto_min), 0)::int AS tempo_gasto_total_min`;
+    return tx(u.id, async db => {
+      const [resumo] = await db.query(`SELECT ${metricas} ${base}`, P);
+      const [abertos] = await db.query(`SELECT count(*)::int AS qtd, round(avg(extract(epoch FROM now() - aberto_em) / 3600.0)::numeric, 1) AS idade_media_h
+                                          FROM chamado WHERE tipo = 'SERVICO' AND excluido_em IS NULL AND situacao NOT IN ('ENCERRADO','CANCELADO')
+                                           AND ($1::uuid IS NULL OR loja_id = $1::uuid)`, [loja]);
+      const porCategoria = await db.query(`SELECT coalesce(cs.nome, '—') AS categoria, cs.id AS categoria_id, ${metricas} ${base} GROUP BY cs.id, cs.nome ORDER BY qtd DESC`, P);
+      const porLoja = await db.query(`SELECT l.id AS loja_id, l.codigo, l.nome_fantasia, ${metricas} ${base} GROUP BY l.id ORDER BY qtd DESC`, P);
+      const porMes = await db.query(`
+        WITH m AS (SELECT generate_series(${ini}, date_trunc('month', now()), interval '1 month')::date AS mes)
+        SELECT to_char(m.mes, 'YYYY-MM') AS mes, x.qtd, x.mediana_h, x.tempo_gasto_medio_min
+          FROM m LEFT JOIN LATERAL (SELECT ${metricas} ${base} AND date_trunc('month', c.encerrado_em)::date = m.mes) x ON true
+         ORDER BY m.mes`, P);
+      return { meses, resumo, abertos, porCategoria, porLoja, porMes };
+    });
+  });
+
   r.get('/api/dashboard', async ({ usuario, query }) => {
     const u = exigir(usuario);
     const meses = Math.min(Math.max(Number(query.get('meses') || 12), 1), 36);

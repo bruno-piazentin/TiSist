@@ -2,13 +2,14 @@
 import { useState } from 'react';
 import { getComCache } from '../api';
 import { BarrasH, GraficoLinha, MapaCalor } from '../charts';
+import { mostrarHoras, mostrarMinutos } from '../tempo';
 import { Carregando, Kpi, Link, Pill, PRIORIDADE, STATUS, Tabela, moeda, num, useApp, useCarregar } from '../ui';
 
 export function Dashboard() {
   const { ref, usuario, navegar } = useApp();
   const [meses, setMeses] = useState(12);
   const [loja, setLoja] = useState('');
-  const [aba, setAba] = useState<'rede' | 'manutencao' | 'reincidencia' | 'tendencias'>('rede');
+  const [aba, setAba] = useState<'rede' | 'manutencao' | 'reincidencia' | 'tendencias' | 'servicos'>('rede');
   const r = useCarregar(() => getComCache(`/api/dashboard?meses=${meses}${loja ? '&loja=' + loja : ''}`), [meses, loja]);
 
   return (
@@ -52,7 +53,7 @@ export function Dashboard() {
             </div>
 
             <div className="abas">
-              {([['rede', 'Custos e lojas'], ['manutencao', `Em manutenção (${d.emManutencao.length})`], ['reincidencia', 'Reincidência por modelo'], ['tendencias', 'Tendências']] as const)
+              {([['rede', 'Custos e lojas'], ['manutencao', `Em manutenção (${d.emManutencao.length})`], ['reincidencia', 'Reincidência por modelo'], ['tendencias', 'Tendências'], ['servicos', 'Serviços']] as const)
                 .map(([k, t]) => <button key={k} className={aba === k ? 'ativa' : ''} onClick={() => setAba(k)}>{t}</button>)}
             </div>
 
@@ -140,6 +141,8 @@ export function Dashboard() {
               </div>
             )}
 
+            {aba === 'servicos' && <PainelServicos meses={meses} loja={loja} comLoja={comLoja} />}
+
             {aba === 'tendencias' && (
               <div className="grade g2">
                 <div className="card span2">
@@ -186,4 +189,58 @@ function sazonalidade(t: any[]) {
   const soma = new Array(12).fill(0);
   t.forEach(x => { soma[Number(x.mes.slice(5)) - 1] += Number(x.chamados); });
   return nomes.map((n, i) => ({ rotulo: n, valor: soma[i] }));
+}
+
+// Tempo de conclusão dos chamados de serviço (abertura → encerramento) e tempo gasto informado pelo técnico.
+function PainelServicos({ meses, loja, comLoja }: { meses: number; loja: string; comLoja: (b: string) => string }) {
+  const { navegar } = useApp();
+  const r = useCarregar(() => getComCache(`/api/dashboard/servicos?meses=${meses}${loja ? '&loja=' + loja : ''}`), [meses, loja]);
+  const h = (v: any) => v === null || v === undefined ? '—' : mostrarHoras(Number(v));
+  const m = (v: any) => v === null || v === undefined ? '—' : mostrarMinutos(Math.round(Number(v)));
+  const colunas = (rotulo: string, campo: string) => [
+    { t: rotulo, c: (l: any) => l[campo] },
+    { t: 'Encerrados', num: true, c: (l: any) => num(l.qtd) },
+    { t: 'Com duração', num: true, movel: false, c: (l: any) => num(l.qtd_com_duracao) },
+    { t: 'Mediana', num: true, c: (l: any) => h(l.mediana_h) },
+    { t: 'Média', num: true, movel: false, c: (l: any) => h(l.media_h) },
+    { t: 'Tempo gasto médio', num: true, c: (l: any) => m(l.tempo_gasto_medio_min) },
+    { t: 'Tempo gasto total', num: true, movel: false, c: (l: any) => m(l.tempo_gasto_total_min) },
+  ];
+  return (
+    <Carregando {...r}>{() => {
+      const d = r.dados!.dados;
+      const s = d.resumo;
+      return (
+        <>
+          <div className="grade g4" style={{ marginBottom: 16 }}>
+            <Kpi para={comLoja('/chamados?situacao=ENCERRADO&tipo=SERVICO')} dica="Ver os serviços encerrados" rotulo={`Serviços encerrados (${meses} meses)`} valor={num(s.qtd)}
+                 sub={`${num(s.qtd - s.qtd_com_duracao)} registrados já executados`} />
+            <Kpi rotulo="Tempo de conclusão" valor={h(s.mediana_h)} sub={`mediana · média ${h(s.media_h)} · ${num(s.qtd_com_duracao)} chamados`}
+                 dica="Da abertura ao encerramento. Inclui a espera na fila. Serviços registrados já executados ficam de fora." />
+            <Kpi rotulo="Tempo gasto médio" valor={m(s.tempo_gasto_medio_min)} sub={`${num(s.qtd_tempo_gasto)} chamados informaram · total ${m(s.tempo_gasto_total_min)}`}
+                 dica="Esforço do técnico, informado ao encerrar ou registrar o serviço" />
+            <Kpi para={comLoja('/chamados?situacao=abertos&tipo=SERVICO')} dica="Ver os serviços em aberto" rotulo="Serviços em aberto" valor={num(d.abertos.qtd)}
+                 sub={d.abertos.qtd ? `abertos há ${h(d.abertos.idade_media_h)} em média` : 'nenhum na fila'} />
+          </div>
+          <div className="grade g2">
+            <div className="card span2">
+              <div className="card-topo"><h2>Tempo de conclusão por mês</h2><span className="muted small">horas, abertura → encerramento</span></div>
+              <GraficoLinha meses={d.porMes.map((x: any) => x.mes)} formato={v => mostrarHoras(v)} series={[
+                { nome: 'Mediana', valores: d.porMes.map((x: any) => x.mediana_h === null ? null : Number(x.mediana_h)), cor: '#155e5f' },
+              ]} />
+            </div>
+            <div className="card span2">
+              <div className="card-topo"><h2>Por categoria</h2></div>
+              <Tabela chave="categoria" colunas={colunas('Categoria', 'categoria')} linhas={d.porCategoria} vazio="Nenhum serviço encerrado no período"
+                      onClick={(l: any) => l.categoria_id && navegar(comLoja(`/chamados?situacao=ENCERRADO&tipo=SERVICO&categoria_servico=${l.categoria_id}`))} />
+            </div>
+            {!loja && <div className="card span2">
+              <div className="card-topo"><h2>Por loja</h2></div>
+              <Tabela chave="loja_id" colunas={colunas('Loja', 'loja_nome')} linhas={d.porLoja.map((l: any) => ({ ...l, loja_nome: `${l.codigo} – ${l.nome_fantasia}` }))} vazio="Nenhum serviço encerrado no período" />
+            </div>}
+          </div>
+        </>
+      );
+    }}</Carregando>
+  );
 }

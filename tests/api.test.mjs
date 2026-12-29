@@ -1110,5 +1110,58 @@ await caso('sugestão de solução pela imagem: acha chamado encerrado com image
   assert.ok(!(await chamar(GR, 'GET', '/api/sugestoes/imagem?h=' + H1)).dados.some(x => x.id === feito.id));
 });
 
+await caso('tempo do serviço: tempo gasto validado e indicador de conclusão sem os registrados já executados', async () => {
+  const cat = ref.categoriasServico.find(c => c.nome === 'Configuração de impressora');
+  const base = { tipo: 'SERVICO', categoria_servico_id: cat.id, loja_id: L01.id, relato: 'Configurar impressora do caixa' };
+  const painel = async () => (await chamar(G, 'GET', '/api/dashboard/servicos?meses=3&loja=' + L01.id)).dados;
+  const antes = await painel();
+  assert.ok(antes.resumo && Array.isArray(antes.porCategoria) && Array.isArray(antes.porMes), JSON.stringify(antes).slice(0, 200));
+  for (const t of [0, 14401, 'abc'])
+    assert.equal((await chamar(T, 'POST', '/api/chamados', { ...base, id: randomUUID(), executado: true, solucao: 'Feito', tempo_gasto_min: t })).status, 400, 'tempo inválido ' + t);
+  const feito = await chamar(T, 'POST', '/api/chamados', { ...base, id: randomUUID(), executado: true, solucao: 'Driver instalado', tempo_gasto_min: 45 });
+  assert.equal(feito.status, 200, JSON.stringify(feito.dados));
+  assert.equal((await chamar(T, 'GET', '/api/chamados/' + feito.dados.id)).dados.tempo_gasto_min, 45);
+  const aberto = (await chamar(GR, 'POST', '/api/chamados', { ...base, id: randomUUID() })).dados;
+  assert.equal((await chamar(T, 'POST', `/api/chamados/${aberto.id}/encerrar`, { solucao: 'Fila limpa', tempo_gasto_min: 0 })).status, 400);
+  assert.equal((await chamar(T, 'POST', `/api/chamados/${aberto.id}/encerrar`, { solucao: 'Fila limpa', tempo_gasto_min: 75 })).status, 200);
+  assert.equal((await chamar(T, 'GET', '/api/chamados/' + aberto.id)).dados.tempo_gasto_min, 75);
+  const ed = await chamar(T, 'PUT', `/api/chamados/${aberto.id}/servico`, { loja_id: L01.id, categoria_servico_id: cat.id, prioridade: 'MEDIA', relato: base.relato, solucao: 'Fila limpa', tempo_gasto_min: 90 });
+  assert.equal(ed.status, 200, JSON.stringify(ed.dados));
+  assert.equal((await chamar(T, 'GET', '/api/chamados/' + aberto.id)).dados.tempo_gasto_min, 90);
+  const depois = await painel();
+  assert.equal(Number(depois.resumo.qtd) - Number(antes.resumo.qtd), 2, 'dois encerrados a mais');
+  assert.equal(Number(depois.resumo.qtd_com_duracao) - Number(antes.resumo.qtd_com_duracao), 1, 'o registrado já executado não tem duração');
+  assert.equal(Number(depois.resumo.qtd_tempo_gasto) - Number(antes.resumo.qtd_tempo_gasto), 2);
+  assert.equal(Number(depois.resumo.tempo_gasto_total_min) - Number(antes.resumo.tempo_gasto_total_min || 0), 135);
+  assert.ok(depois.porCategoria.some(x => x.categoria === cat.nome));
+  assert.equal((await chamar(GR, 'GET', '/api/dashboard/servicos?meses=3')).status, 200, 'gerente vê o painel das suas lojas');
+});
+
+await caso('transferir atendente: só equipe de TI, para alguém com acesso à loja, com histórico e filtro', async () => {
+  const cat = ref.categoriasServico.find(c => c.nome === 'Suporte ao usuário');
+  const ch = (await chamar(GR, 'POST', '/api/chamados', { tipo: 'SERVICO', categoria_servico_id: cat.id, loja_id: L01.id, relato: 'Usuário sem acesso ao e-mail', id: randomUUID() })).dados;
+  assert.equal((await chamar(GR, 'GET', `/api/chamados/${ch.id}/atendentes`)).status, 403);
+  const atend = (await chamar(T, 'GET', `/api/chamados/${ch.id}/atendentes`)).dados;
+  const eu = atend.find(a => a.perfil === 'TECNICO'), coord = atend.find(a => a.perfil === 'COORDENADOR');
+  assert.ok(eu && coord, JSON.stringify(atend));
+  assert.ok(atend.every(a => ['TECNICO', 'COORDENADOR', 'GESTOR_TI'].includes(a.perfil)));
+  assert.ok((await chamar(T, 'GET', '/api/chamados?atendente=sem&tipo=SERVICO')).dados.some(c => c.id === ch.id));
+  assert.equal((await chamar(GR, 'POST', `/api/chamados/${ch.id}/transferir`, { tecnico_id: eu.id })).status, 403, 'gerente não transfere');
+  assert.equal((await chamar(T, 'POST', `/api/chamados/${ch.id}/transferir`, { tecnico_id: randomUUID() })).status, 422, 'atendente inexistente');
+  assert.equal((await chamar(T, 'POST', `/api/chamados/${ch.id}/transferir`, { tecnico_id: ger.usuario.id })).status, 422, 'gerente não é atendente');
+  assert.equal((await chamar(T, 'POST', `/api/chamados/${ch.id}/transferir`, { tecnico_id: eu.id })).status, 200, 'atribui');
+  assert.equal((await chamar(T, 'POST', `/api/chamados/${ch.id}/transferir`, { tecnico_id: eu.id })).status, 422, 'mesmo atendente');
+  const tr = await chamar(T, 'POST', `/api/chamados/${ch.id}/transferir`, { tecnico_id: coord.id, motivo: 'Férias do técnico' });
+  assert.equal(tr.status, 200, JSON.stringify(tr.dados)); assert.equal(tr.dados.tecnico, coord.nome);
+  assert.equal((await chamar(T, 'GET', '/api/chamados/' + ch.id)).dados.tecnico_id, coord.id);
+  const hist = (await chamar(GR, 'GET', `/api/chamados/${ch.id}/transferencias`)).dados;
+  assert.equal(hist.length, 2); assert.equal(hist[0].payload.de, null); assert.equal(hist[1].payload.de.id, eu.id);
+  assert.equal(hist[1].payload.para.id, coord.id); assert.equal(hist[1].payload.motivo, 'Férias do técnico');
+  assert.ok((await chamar(CO, 'GET', '/api/chamados?atendente=eu')).dados.some(c => c.id === ch.id), 'aparece em Comigo');
+  assert.ok(!(await chamar(T, 'GET', '/api/chamados?atendente=sem&tipo=SERVICO')).dados.some(c => c.id === ch.id));
+  await chamar(CO, 'POST', `/api/chamados/${ch.id}/encerrar`, { solucao: 'Senha redefinida' });
+  assert.equal((await chamar(T, 'POST', `/api/chamados/${ch.id}/transferir`, { tecnico_id: eu.id })).status, 422, 'encerrado não transfere');
+});
+
 console.log(`\n${ok} ok, ${falhas} falha(s)`);
 process.exit(falhas ? 1 : 0);

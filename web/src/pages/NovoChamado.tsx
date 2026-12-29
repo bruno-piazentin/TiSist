@@ -5,6 +5,7 @@ import { acaoOffline, api } from '../api';
 import { uuid } from '../offline';
 import { Campo, Carregando, Link, Modal, Opcoes, PRIORIDADE, STATUS, Pill, Tabela, useAcao, useApp, useCarregar, useForm } from '../ui';
 import { AbrirChamado } from './Equipamentos';
+import { CampoTempo, minutosDoCampo } from '../CampoTempo';
 import { SeletorAnexos, SugestoesImagem, enviarAnexos, useSugestoesImagem, type Sugestao } from './AnexosChamado';
 
 /** "agora" no formato do campo datetime-local (hora local). */
@@ -76,7 +77,7 @@ function ChamadoServico({ onFechar, onOk }: { onFechar: () => void; onOk: () => 
   const tecnico = pode('chamado.tratar');
   const { v, set, setV } = useForm<any>({
     loja_id: lojas.length === 1 ? lojas[0].id : '', categoria_servico_id: '', prioridade: 'MEDIA', relato: '',
-    executado: tecnico, solucao: '', quando: agoraLocal(),
+    executado: tecnico, solucao: '', quando: agoraLocal(), tempo: '',
   });
   const acao = useAcao();
   const [feito, setFeito] = useState<any>(null);
@@ -90,7 +91,8 @@ function ChamadoServico({ onFechar, onOk }: { onFechar: () => void; onOk: () => 
     avisar(tecnico ? `Solução do chamado nº ${x.numero} copiada para "O que foi feito": confira antes de registrar` : `Solução do chamado nº ${x.numero}: ${x.solucao}`, 'info');
   };
   const falta = !v.loja_id ? 'Escolha a loja' : !v.categoria_servico_id ? 'Escolha a categoria do serviço'
-    : v.relato.trim().length < 5 ? 'Descreva o que foi pedido' : v.executado && v.solucao.trim().length < 3 ? 'Descreva o que foi feito' : '';
+    : v.relato.trim().length < 5 ? 'Descreva o que foi pedido' : v.executado && v.solucao.trim().length < 3 ? 'Descreva o que foi feito'
+    : v.executado && minutosDoCampo(v.tempo) === undefined ? 'Confira o tempo gasto' : '';
 
   const enviar = async (outro: boolean) => {
     const quando = v.executado && v.quando ? new Date(v.quando).toISOString() : undefined;
@@ -98,6 +100,7 @@ function ChamadoServico({ onFechar, onOk }: { onFechar: () => void; onOk: () => 
     const r = await acao.executar(() => acaoOffline('ABRIR_CHAMADO', {
       id: uuid(), tipo: 'SERVICO', loja_id: v.loja_id, categoria_servico_id: v.categoria_servico_id, prioridade: v.prioridade,
       relato: v.relato.trim(), executado: v.executado, solucao: v.executado ? v.solucao.trim() : null, ...(quando ? { aberto_em: quando } : {}),
+      tempo_gasto_min: v.executado ? minutosDoCampo(v.tempo) ?? null : null,
     }, `Serviço: ${cat?.nome ?? ''} – ${v.relato.slice(0, 60)}`));
     if (!r) return;
     onOk();
@@ -111,7 +114,7 @@ function ChamadoServico({ onFechar, onOk }: { onFechar: () => void; onOk: () => 
     else if (outro) avisar(`Chamado nº ${r.resultado.numero} ${v.executado ? 'registrado (encerrado)' : 'aberto'}${anexo.falhas.length ? '. Anexos não enviados: ' + anexo.falhas.join(' · ') : ''}`, anexo.falhas.length ? 'erro' : undefined);
     else { setFeito({ ...r.resultado, executado: v.executado, anexos: anexo }); return; }
     // "Registrar e abrir outro": mantém loja, categoria e data; limpa os textos e os anexos
-    setV({ ...v, relato: '', solucao: '' }); setAnexos([]);
+    setV({ ...v, relato: '', solucao: '', tempo: '' }); setAnexos([]);
   };
 
   if (feito) return (
@@ -146,6 +149,7 @@ function ChamadoServico({ onFechar, onOk }: { onFechar: () => void; onOk: () => 
         <div className="campos" style={{ marginTop: 10 }}>
           <Campo rotulo="O que foi feito" obrigatorio largo><textarea value={v.solucao} onChange={set('solucao')} placeholder="Ex.: usuário criado no PDV e no retaguarda, senha provisória entregue ao gerente" /></Campo>
           <Campo rotulo="Data e hora do serviço"><input type="datetime-local" value={v.quando} max={agoraLocal()} onChange={set('quando')} /></Campo>
+          <Campo rotulo="Tempo gasto"><CampoTempo valor={v.tempo} onChange={t => setV({ ...v, tempo: t })} /></Campo>
         </div>
       )}
       <div className="campos" style={{ marginTop: 12 }}>

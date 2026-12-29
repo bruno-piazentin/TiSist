@@ -8,6 +8,23 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.24.0 (29/12/2026)
+
+- **Tempo de conclusão dos serviços.** Nova aba **Serviços** na Visão geral: quantos serviços foram encerrados,
+  tempo de conclusão (mediana e média, da abertura ao encerramento), tempo gasto médio e total, e serviços em
+  aberto, por categoria, por loja e por mês. Serviços registrados já executados entram na contagem, mas não na
+  média de conclusão, porque não têm duração. Clicar numa categoria abre a lista dos chamados dela.
+- **Campo "Tempo gasto"** no serviço registrado já executado, no encerramento e na edição de serviço encerrado.
+  Aceita "30 min", "1h15", "1:15", "1,5h" (até 10 dias) e mostra como entendeu. É opcional.
+  O detalhe do serviço mostra o tempo de conclusão e o tempo gasto.
+- **Transferir atendente.** Nos chamados de equipamento e de serviço em aberto, a equipe de TI (técnico,
+  coordenador e gestor de TI) pode transferir o chamado para outro atendente, ou atribuir quando ainda não tem.
+  Só aparecem pessoas da equipe de TI, ativas e com acesso à loja do chamado. O motivo é opcional, e cada
+  transferência fica no histórico do chamado, abaixo do atendente.
+- Lista de chamados: coluna **Atendente** e filtro **Comigo / Sem atendente**; com "Só de serviço", filtro por
+  categoria.
+- Banco de dados: script `db/33_tempo_servico.sql` (coluna do tempo gasto), aplicado pelo `sisti atualizar`.
+
 ## 1.23.0 (29/12/2026)
 
 - **Solução sugerida pela imagem.** Ao anexar uma imagem (print, foto) na abertura do chamado de serviço, o SisTI

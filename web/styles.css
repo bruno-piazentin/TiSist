@@ -584,3 +584,4 @@ a, button, [role=button], input, select, textarea, label, tr.clicavel { touch-ac
 .sugestao-solucao { font-size: 13px; white-space: pre-wrap; }
 .sugestao-pct { color: #7a5a00; font-weight: 600; }
 .sugestao-acoes { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.texto-erro { color: var(--vermelho); }
