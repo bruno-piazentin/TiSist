@@ -8,6 +8,15 @@ Cada versão tem um número **X.Y.Z**:
 A versão instalada aparece no menu do usuário (canto superior direito) e no comando `sisti versao`.
 Como publicar uma versão: veja "Publicar uma versão" em [docs/IMPLANTACAO.md](docs/IMPLANTACAO.md).
 
+## 1.26.0 (30/12/2026)
+
+- **Resumo de despesas para apresentação.** Em **Relatórios → Despesas por período**, o botão **Imprimir resumo**
+  gera uma página só com os totais do período: total geral, manutenção lançada, manutenção aprovada (orçado) e
+  compra de equipamentos, e as tabelas **Por tipo** e **Por loja**, com valor, percentual do total e uma barra
+  para comparar. Não traz a lista de despesas nem os equipamentos. Respeita o período e os filtros da tela, que
+  aparecem no cabeçalho. Dá para imprimir ou salvar em PDF.
+- Sem mudança no banco de dados.
+
 ## 1.25.0 (29/12/2026)
 
 - **Imprimir chamado.** O botão **Imprimir** no chamado aberto, de equipamento ou de serviço, gera a ficha do chamado

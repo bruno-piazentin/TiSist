@@ -1,8 +1,10 @@
 // Relatório de despesas por período: manutenção (lançada e aprovada sem lançamento) e compra de equipamentos.
 import { useMemo, useState } from 'react';
 import { api } from '../api';
+import { Ic } from '../icones';
 import { Carregando, Kpi, Opcoes, TIPO_CUSTO, Tabela, data, irPara, mesAno, moeda, useApp, useCarregar } from '../ui';
 import { csvLocal, relatorioLista, type ColunaRel } from '../relatorio';
+import { imprimirResumoDespesas } from '../imprimirDespesas';
 
 const ORIGEM: Record<string, string> = { MANUTENCAO: 'Manutenção (lançada)', ORCADO: 'Manutenção aprovada (orçado)', COMPRA: 'Compra de equipamento' };
 const TIPO: Record<string, string> = { ...TIPO_CUSTO, EQUIPAMENTO: 'Equipamento' };
@@ -52,6 +54,14 @@ export function Despesas() {
     `Total ${moeda(total)}`, usuario.nome,
   ].filter(Boolean).join(' · ');
   const gerarPdf = () => relatorioLista('Despesas por período', subtitulo, [...colunas, { t: 'Valor', v: l => moeda(l.valor) }], linhas);
+  const filtrosTexto = [
+    f.loja && 'Loja ' + nomeRef(ref.lojas, f.loja, 'codigo'), f.origem && ORIGEM[f.origem], f.tipo && TIPO[f.tipo],
+    f.fornecedor && nomeRef(ref.fornecedores, f.fornecedor, 'razao_social'), f.departamento && nomeRef(ref.departamentos, f.departamento, 'nome'),
+  ].filter(Boolean) as string[];
+  const imprimirResumo = () => imprimirResumoDespesas({
+    periodo: `${data(periodo[0])} a ${data(periodo[1])}`, filtros: filtrosTexto, total, qtd: linhas.length,
+    porOrigem: Object.entries(ORIGEM).map(([k, nome]) => ({ nome, valor: porOrigem[k] || 0 })), porTipo, porLoja, usuario: usuario.nome,
+  });
   const gerarCsv = () => csvLocal(`despesas-${periodo[0]}-a-${periodo[1]}`,
     [...colunas, { t: 'Valor', v: l => String(l.valor).replace('.', ',') }], linhas);
 
@@ -60,6 +70,7 @@ export function Despesas() {
       <div className="topo">
         <div><div className="migalha">Relatórios</div><h1>Despesas por período</h1></div>
         <div className="acoes">
+          <button className="btn" disabled={!linhas.length} onClick={imprimirResumo} title="Totais por tipo e por loja, sem a lista de despesas"><Ic.impressora tamanho={16} /> Imprimir resumo</button>
           <button className="btn" disabled={!linhas.length} onClick={gerarPdf}>Relatório (PDF)</button>
           <button className="btn" disabled={!linhas.length} onClick={gerarCsv}>Exportar CSV</button>
         </div>
